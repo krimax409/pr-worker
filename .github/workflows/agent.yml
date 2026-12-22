@@ -1,0 +1,243 @@
+name: PR-Worker
+on:
+  workflow_call:
+    inputs:
+      base_url:
+        type: string
+        required: false
+        default: ""
+      protocol:
+        type: string
+        required: false
+        default: ""
+      model_id:
+        type: string
+        required: false
+        default: ""
+      language:
+        type: string
+        required: false
+        default: ""
+      bot_login:
+        type: string
+        required: false
+        default: github-actions[bot]
+      runner:
+        type: string
+        required: false
+        default: ubuntu-24.04
+      demo_fixture:
+        type: boolean
+        required: false
+        default: false
+    secrets:
+      WORKER_API_KEY:
+        required: false
+      WORKER_REVIEW_KEY:
+        required: false
+      WORKER_APP_TOKEN:
+        required: false
+      WORKER_APP_ID:
+        required: false
+      WORKER_APP_PRIVATE_KEY:
+        required: false
+      WORKER_PROVIDER_HEADERS:
+        required: false
+      WORKER_S3_ACCESS:
+        required: false
+      WORKER_S3_SECRET:
+        required: false
+      WORKER_S3_SESSION:
+        required: false
+permissions: {}
+jobs:
+  warm:
+    name: Prime verified public archives
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    permissions: {}
+    steps:
+      - id: lookup_engine
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ~/.cache/pr-worker-engine/opencode-2.6.7-*.tar.gz
+          key: pr-worker-opencode-v2.6.7-${{ runner.arch }}-official-archive-v2
+          lookup-only: true
+      - id: verify_engine
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: warm-engine
+        if: steps.lookup_engine.outputs.cache-hit != 'true'
+      - id: save_engine
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        if: steps.lookup_engine.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/pr-worker-engine/opencode-2.6.7-*.tar.gz
+          key: pr-worker-opencode-v2.6.7-${{ runner.arch }}-official-archive-v2
+      - id: lookup_visual
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        if: github.event.inputs.warm_visuals == 'true'
+        with:
+          path: |-
+            ~/.cache/pr-worker-preview/playwright-core-1.66.1.tgz
+            ~/.cache/pr-worker-preview/ffmpeg-n9.1-55-g7b14643730-*-gpl-9.1.tar.xz
+          key: pr-worker-preview-pw-1.66.1-ffmpeg-9.1-v2-${{ runner.arch }}
+          lookup-only: true
+      - id: verify_visual
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: warm-visual
+        if: github.event.inputs.warm_visuals == 'true' && steps.lookup_visual.outputs.cache-hit != 'true'
+      - id: save_visual
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        if: github.event.inputs.warm_visuals == 'true' && steps.lookup_visual.outputs.cache-hit != 'true'
+        with:
+          path: |-
+            ~/.cache/pr-worker-preview/playwright-core-1.66.1.tgz
+            ~/.cache/pr-worker-preview/ffmpeg-n9.1-55-g7b14643730-*-gpl-9.1.tar.xz
+          key: pr-worker-preview-pw-1.66.1-ffmpeg-9.1-v2-${{ runner.arch }}
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    concurrency:
+      group: pr-worker-warm-${{ github.repository_id }}
+      cancel-in-progress: false
+  prepare:
+    name: Authorize command
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      actions: write
+      checks: read
+    steps:
+      - id: prepare
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: prepare
+          token: ${{ github.token }}
+          bot-login: ${{ inputs.bot_login }}
+          base-url: ${{ inputs.base_url }}
+          protocol: ${{ inputs.protocol }}
+          model-id: ${{ inputs.model_id }}
+          language: ${{ inputs.language }}
+          demo-fixture: ${{ inputs.demo_fixture }}
+      - id: plan
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-0
+          path: ${{ runner.temp }}/pr-worker/plan
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 6
+        if: steps.prepare.outputs.run-task == 'true'
+    if: github.event_name == 'issue_comment' && github.event.action == 'created' && github.event.comment.user.type == 'User' && (startsWith(github.event.comment.body, '@') || startsWith(github.event.comment.body, '/'))
+    concurrency:
+      queue: max
+      group: pr-worker-claim-${{ github.repository_id }}
+      cancel-in-progress: false
+    outputs:
+      run-task: ${{ steps.prepare.outputs.run-task }}
+      plan-digest: ${{ steps.prepare.outputs.plan-digest }}
+      source: ${{ steps.prepare.outputs.source }}
+      preview-base: ${{ steps.prepare.outputs.preview-base }}
+      branch: ${{ steps.prepare.outputs.branch }}
+      issue: ${{ steps.prepare.outputs.issue }}
+  pass0:
+    name: Initial pass
+    needs:
+      - prepare
+    if: needs.prepare.outputs.run-task == 'true'
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+      checks: read
+    uses: ./.github/workflows/cycle.yml
+    with:
+      round: 0
+      runner: ${{ inputs.runner }}
+      source: ${{ needs.prepare.outputs.source }}
+      preview_base: ${{ needs.prepare.outputs.preview-base }}
+      plan_digest: ${{ needs.prepare.outputs.plan-digest }}
+      branch: ${{ needs.prepare.outputs.branch }}
+      next_round: 1
+    secrets:
+      WORKER_API_KEY: ${{ secrets.WORKER_API_KEY }}
+      WORKER_REVIEW_KEY: ${{ secrets.WORKER_REVIEW_KEY }}
+      WORKER_APP_TOKEN: ${{ secrets.WORKER_APP_TOKEN }}
+      WORKER_APP_ID: ${{ secrets.WORKER_APP_ID }}
+      WORKER_APP_PRIVATE_KEY: ${{ secrets.WORKER_APP_PRIVATE_KEY }}
+      WORKER_PROVIDER_HEADERS: ${{ secrets.WORKER_PROVIDER_HEADERS }}
+      WORKER_S3_ACCESS: ${{ secrets.WORKER_S3_ACCESS }}
+      WORKER_S3_SECRET: ${{ secrets.WORKER_S3_SECRET }}
+      WORKER_S3_SESSION: ${{ secrets.WORKER_S3_SESSION }}
+  pass1:
+    name: Repair pass 1
+    needs:
+      - prepare
+      - pass0
+    if: needs.pass0.outputs.again == 'true'
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+      checks: read
+    uses: ./.github/workflows/cycle.yml
+    with:
+      round: 1
+      runner: ${{ inputs.runner }}
+      source: ${{ needs.pass0.outputs.source }}
+      preview_base: ${{ needs.pass0.outputs.preview-base }}
+      plan_digest: ${{ needs.pass0.outputs.next-digest }}
+      branch: ${{ needs.prepare.outputs.branch }}
+      next_round: 2
+    secrets:
+      WORKER_API_KEY: ${{ secrets.WORKER_API_KEY }}
+      WORKER_REVIEW_KEY: ${{ secrets.WORKER_REVIEW_KEY }}
+      WORKER_APP_TOKEN: ${{ secrets.WORKER_APP_TOKEN }}
+      WORKER_APP_ID: ${{ secrets.WORKER_APP_ID }}
+      WORKER_APP_PRIVATE_KEY: ${{ secrets.WORKER_APP_PRIVATE_KEY }}
+      WORKER_PROVIDER_HEADERS: ${{ secrets.WORKER_PROVIDER_HEADERS }}
+      WORKER_S3_ACCESS: ${{ secrets.WORKER_S3_ACCESS }}
+      WORKER_S3_SECRET: ${{ secrets.WORKER_S3_SECRET }}
+      WORKER_S3_SESSION: ${{ secrets.WORKER_S3_SESSION }}
+  pass2:
+    name: Repair pass 2
+    needs:
+      - prepare
+      - pass1
+    if: needs.pass1.outputs.again == 'true'
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+      checks: read
+    uses: ./.github/workflows/cycle.yml
+    with:
+      round: 2
+      runner: ${{ inputs.runner }}
+      source: ${{ needs.pass1.outputs.source }}
+      preview_base: ${{ needs.pass1.outputs.preview-base }}
+      plan_digest: ${{ needs.pass1.outputs.next-digest }}
+      branch: ${{ needs.prepare.outputs.branch }}
+      next_round: 3
+    secrets:
+      WORKER_API_KEY: ${{ secrets.WORKER_API_KEY }}
+      WORKER_REVIEW_KEY: ${{ secrets.WORKER_REVIEW_KEY }}
+      WORKER_APP_TOKEN: ${{ secrets.WORKER_APP_TOKEN }}
+      WORKER_APP_ID: ${{ secrets.WORKER_APP_ID }}
+      WORKER_APP_PRIVATE_KEY: ${{ secrets.WORKER_APP_PRIVATE_KEY }}
+      WORKER_PROVIDER_HEADERS: ${{ secrets.WORKER_PROVIDER_HEADERS }}
+      WORKER_S3_ACCESS: ${{ secrets.WORKER_S3_ACCESS }}
+      WORKER_S3_SECRET: ${{ secrets.WORKER_S3_SECRET }}
+      WORKER_S3_SESSION: ${{ secrets.WORKER_S3_SESSION }}

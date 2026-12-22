@@ -1,0 +1,520 @@
+name: PR-Worker · isolated pass
+on:
+  workflow_call:
+    inputs:
+      round:
+        type: number
+        required: true
+      next_round:
+        type: number
+        required: true
+      source:
+        type: string
+        required: true
+      preview_base:
+        type: string
+        required: true
+      branch:
+        type: string
+        required: true
+      plan_digest:
+        type: string
+        required: true
+      runner:
+        type: string
+        required: false
+        default: ubuntu-24.04
+    secrets:
+      WORKER_API_KEY:
+        required: false
+      WORKER_REVIEW_KEY:
+        required: false
+      WORKER_APP_TOKEN:
+        required: false
+      WORKER_APP_ID:
+        required: false
+      WORKER_APP_PRIVATE_KEY:
+        required: false
+      WORKER_PROVIDER_HEADERS:
+        required: false
+      WORKER_S3_ACCESS:
+        required: false
+      WORKER_S3_SECRET:
+        required: false
+      WORKER_S3_SESSION:
+        required: false
+    outputs:
+      again:
+        value: ${{ jobs.review.outputs.again }}
+      source:
+        value: ${{ jobs.review.outputs.source }}
+      preview-base:
+        value: ${{ jobs.review.outputs.preview-base }}
+      next-digest:
+        value: ${{ jobs.review.outputs.next-digest }}
+permissions: {}
+concurrency:
+  group: pr-worker-branch-${{ github.repository_id }}-${{ inputs.branch }}
+  cancel-in-progress: false
+jobs:
+  start:
+    name: "Status: work"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/plan
+      - id: status
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: progress
+          plan-digest: ${{ inputs.plan_digest }}
+          token: ${{ github.token }}
+          progress: work
+  work:
+    name: OpenCode · no publish credentials
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/plan
+      - id: runner_policy
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: runner-policy
+          plan-digest: ${{ inputs.plan_digest }}
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.source }}
+          path: source
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ~/.cache/pr-worker-engine/opencode-2.6.7-*.tar.gz
+          key: pr-worker-opencode-v2.6.7-${{ runner.arch }}-official-archive-v2
+      - id: work
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: work
+          plan-digest: ${{ inputs.plan_digest }}
+          token: ${{ github.token }}
+          checkout: source
+          api-key: ${{ secrets.WORKER_API_KEY }}
+          provider-headers: ${{ secrets.WORKER_PROVIDER_HEADERS }}
+      - id: artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: pr-worker-draft-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/draft
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 6
+    needs: start
+    outputs:
+      draft-digest: ${{ steps.work.outputs.draft-digest }}
+      visual: ${{ steps.work.outputs.visual }}
+      failure-kind: ${{ steps.work.outputs.failure-kind }}
+  mark_verify:
+    name: "Status: verify"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/plan
+      - id: status
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: progress
+          plan-digest: ${{ inputs.plan_digest }}
+          token: ${{ github.token }}
+          progress: verify
+    needs: work
+  verify:
+    name: Validate patch · test without credentials
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/plan
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-draft-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/draft
+      - id: runner_policy
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: runner-policy
+          plan-digest: ${{ inputs.plan_digest }}
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.source }}
+          path: source
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.preview_base }}
+          path: baseline
+          persist-credentials: false
+          fetch-depth: 1
+          submodules: false
+          lfs: false
+        if: inputs.preview_base != inputs.source
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        if: needs.work.outputs.visual == 'true'
+        with:
+          path: |-
+            ~/.cache/pr-worker-preview/playwright-core-1.66.1.tgz
+            ~/.cache/pr-worker-preview/ffmpeg-n9.1-55-g7b14643730-*-gpl-9.1.tar.xz
+          key: pr-worker-preview-pw-1.66.1-ffmpeg-9.1-v2-${{ runner.arch }}
+      - id: verify
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: verify
+          plan-digest: ${{ inputs.plan_digest }}
+          draft-digest: ${{ needs.work.outputs.draft-digest }}
+          checkout: source
+      - id: artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: pr-worker-checks-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/checks
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 6
+      - id: media
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: pr-worker-preview-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/media
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+        continue-on-error: true
+        if: steps.verify.outputs.media == 'true'
+    needs:
+      - work
+      - mark_verify
+    outputs:
+      checks-digest: ${{ steps.verify.outputs.checks-digest }}
+      store: ${{ steps.verify.outputs.store }}
+      failure-kind: ${{ steps.verify.outputs.failure-kind }}
+      media-url: ${{ steps.media.outputs.artifact-url }}
+  store:
+    name: Optional private preview storage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/plan
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-draft-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/draft
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-checks-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/checks
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-preview-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/media
+      - id: store
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: store
+          plan-digest: ${{ inputs.plan_digest }}
+          draft-digest: ${{ needs.work.outputs.draft-digest }}
+          checks-digest: ${{ needs.verify.outputs.checks-digest }}
+          s3-access: ${{ secrets.WORKER_S3_ACCESS }}
+          s3-secret: ${{ secrets.WORKER_S3_SECRET }}
+          s3-session: ${{ secrets.WORKER_S3_SESSION }}
+      - id: artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: pr-worker-storage-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/storage
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 6
+    needs:
+      - work
+      - verify
+    if: needs.verify.outputs.store == 'true' && needs.verify.outputs.media-url != ''
+    outputs:
+      storage-digest: ${{ steps.store.outputs.storage-digest }}
+  publish:
+    name: Publish checked objects
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/plan
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-draft-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/draft
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-checks-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/checks
+      - id: app
+        if: env.WORKER_APP_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
+        with:
+          app-id: ${{ secrets.WORKER_APP_ID }}
+          private-key: ${{ secrets.WORKER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - id: publish
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: publish
+          plan-digest: ${{ inputs.plan_digest }}
+          draft-digest: ${{ needs.work.outputs.draft-digest }}
+          checks-digest: ${{ needs.verify.outputs.checks-digest }}
+          token: ${{ steps.app.outputs.token || secrets.WORKER_APP_TOKEN || github.token }}
+          status-token: ${{ github.token }}
+      - id: artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: pr-worker-published-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/published
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 6
+    needs:
+      - work
+      - verify
+    env:
+      WORKER_APP_ID: ${{ secrets.WORKER_APP_ID }}
+    outputs:
+      published-digest: ${{ steps.publish.outputs.published-digest }}
+      sha: ${{ steps.publish.outputs.sha }}
+      has-pr: ${{ steps.publish.outputs.has-pr }}
+      failure-kind: ${{ steps.publish.outputs.failure-kind }}
+  mark_review:
+    name: "Status: review"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/plan
+      - id: status
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: progress
+          plan-digest: ${{ inputs.plan_digest }}
+          token: ${{ github.token }}
+          progress: review
+    needs: publish
+  review:
+    name: Independent review · no write credentials
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/plan
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-draft-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/draft
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-checks-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/checks
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-published-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/published
+      - id: review
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: review
+          plan-digest: ${{ inputs.plan_digest }}
+          draft-digest: ${{ needs.work.outputs.draft-digest }}
+          checks-digest: ${{ needs.verify.outputs.checks-digest }}
+          published-digest: ${{ needs.publish.outputs.published-digest }}
+          token: ${{ github.token }}
+          review-key: ${{ secrets.WORKER_REVIEW_KEY }}
+      - id: artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: pr-worker-review-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/review
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 6
+      - id: next
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.next_round }}
+          path: ${{ runner.temp }}/pr-worker/next
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 6
+        if: steps.review.outputs.again == 'true'
+    needs:
+      - work
+      - verify
+      - publish
+      - mark_review
+    outputs:
+      review-digest: ${{ steps.review.outputs.review-digest }}
+      again: ${{ steps.review.outputs.again }}
+      next-digest: ${{ steps.review.outputs.next-digest }}
+      source: ${{ steps.review.outputs.source }}
+      preview-base: ${{ steps.review.outputs.preview-base }}
+  finish:
+    name: Update task report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/plan
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-draft-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/draft
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-checks-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/checks
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-published-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/published
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-review-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/review
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-storage-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/storage
+        if: needs.store.outputs.storage-digest != ''
+      - id: report
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: finish
+          plan-digest: ${{ inputs.plan_digest }}
+          draft-digest: ${{ needs.work.outputs.draft-digest }}
+          checks-digest: ${{ needs.verify.outputs.checks-digest }}
+          published-digest: ${{ needs.publish.outputs.published-digest }}
+          review-digest: ${{ needs.review.outputs.review-digest }}
+          token: ${{ github.token }}
+          media-url: ${{ needs.verify.outputs.media-url }}
+          storage-digest: ${{ needs.store.outputs.storage-digest }}
+    if: always() && !cancelled() && needs.review.result == 'success' && needs.review.outputs.again != 'true'
+    needs:
+      - work
+      - verify
+      - store
+      - publish
+      - review
+  failed:
+    name: Report failed or cancelled stage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/plan
+      - id: report
+        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        env:
+          WORKER_RUNNER_CLASS: ${{ runner.environment }}
+        with:
+          stage: fail
+          plan-digest: ${{ inputs.plan_digest }}
+          token: ${{ github.token }}
+          failure-kind: ${{ needs.publish.outputs.failure-kind || needs.verify.outputs.failure-kind || needs.work.outputs.failure-kind }}
+          progress: ${{ contains(needs.*.result, 'cancelled') && 'cancelled' || needs.work.result == 'failure' && 'work' || needs.verify.result == 'failure' && 'verify' || needs.publish.result == 'failure' && 'publish' || needs.review.result == 'failure' && 'review' || 'finish' }}
+    if: always() && (failure() || cancelled())
+    needs:
+      - start
+      - work
+      - mark_verify
+      - verify
+      - publish
+      - mark_review
+      - review
+      - finish
