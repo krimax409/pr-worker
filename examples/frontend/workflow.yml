@@ -1,0 +1,24 @@
+name: PR-Worker
+on:
+  issue_comment:
+    types:
+      - created
+  workflow_dispatch:
+    inputs:
+      warm_visuals:
+        type: boolean
+        description: Also seed verified Playwright and FFmpeg archives
+        required: false
+        default: false
+permissions: {}
+jobs:
+  agent:
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+      checks: read
+    uses: krimax409/pr-worker/.github/workflows/agent.yml@041858ac6c18e162520e842ba966400f7ddf3424
+    secrets:
+      WORKER_API_KEY: ${{ secrets.WORKER_API_KEY }}

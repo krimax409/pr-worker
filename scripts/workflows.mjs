@@ -565,7 +565,7 @@ await write('.github/workflows/demo.yml', {
   jobs: {
     agent: {
       ...example.jobs.agent,
-      if: "github.repository == 'krimax409/pr-worker' && github.actor == github.repository_owner && (github.event_name == 'workflow_dispatch' || startsWith(github.event.comment.body, '@worker'))",
+      if: "github.repository == 'krimax409/pr-worker' && github.actor == github.repository_owner && (github.event_name == 'workflow_dispatch' || startsWith(github.event.comment.body, '@worker') || startsWith(github.event.comment.body, '/pr-worker'))",
       uses: example.jobs.agent.uses,
       with: { demo_fixture: true },
       secrets: undefined,

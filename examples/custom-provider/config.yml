@@ -1,0 +1,16 @@
+version: 1
+provider:
+  name: company
+  protocol: responses
+  base_url: https://gateway.example.com/providers/openai/v1
+agent:
+  model: coder
+  effort: high
+models:
+  coder:
+    id: replace-with-provider-model
+    efforts:
+      - none
+      - high
+    context: 32768
+    output: 4096

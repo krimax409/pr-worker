@@ -1,0 +1,30 @@
+version: 1
+agent: {model: coder, effort: high}
+models:
+  coder:
+    id: demo-fixture
+    efforts: [none, high]
+preview:
+  root: fixtures/site
+  gif: auto
+  viewports: {desktop: [1200, 800], mobile: [390, 844]}
+review:
+  enabled: true
+  model: openai/gpt-4.1-mini
+  max_iterations: 2
+security:
+  protected_paths: ["src/**", "assets/**", "scripts/**", "test/**", "integration/**", "dist/**", "action.yml", "action-revision.txt", "package*.json", "README*", "LICENSE", "docs/**", "examples/**", "*.md", "*.mjs", "*.lock"]
+checks:
+  commands:
+    frontend:
+      - - node
+        - -e
+        - >
+          const f = require('node:fs'), a = require('node:assert/strict');
+          const html = f.readFileSync('fixtures/site/index.html','utf8');
+          const css = f.readFileSync('fixtures/site/style.css','utf8');
+          a.match(html, /name="viewport"/);
+          a.match(html, /style\.css/);
+          a.match(css, /clamp\(/);
+          a.match(css, /transition:/);
+          a.equal((css.match(/{/g)||[]).length,(css.match(/}/g)||[]).length);

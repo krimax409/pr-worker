@@ -1,0 +1,18 @@
+version: 1
+agent:
+  profile: frontend
+checks:
+  lint: auto
+  typecheck: auto
+  build: true
+  tests: auto
+preview:
+  root: dist
+  page: /
+  viewports:
+    desktop:
+      - 1440
+      - 900
+    mobile:
+      - 390
+      - 844

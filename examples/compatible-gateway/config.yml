@@ -1,0 +1,25 @@
+version: 1
+agent:
+  model: coder
+  effort: medium
+  language: ru
+provider:
+  name: gateway
+  protocol: openai-compatible
+  base_url: https://gateway.example.com/api/v1
+models:
+  coder:
+    id: replace-with-model-id
+    efforts:
+      - none
+      - medium
+      - high
+limits:
+  max_cost_usd: 0.5
+  provider_hard_cap: true
+  timeout_minutes: 12
+security:
+  allowed_users:
+    - example-customer
+  protected_paths:
+    - infra/**

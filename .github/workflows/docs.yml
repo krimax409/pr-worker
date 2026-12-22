@@ -1,0 +1,15 @@
+name: Documentation checks
+on:
+  pull_request:
+    paths: ['**/*.md', 'docs/media/**']
+  push:
+    branches: [main]
+    paths: ['**/*.md', 'docs/media/**']
+permissions: {contents: read}
+jobs:
+  links:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - run: node scripts/doclinks.mjs

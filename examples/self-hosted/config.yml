@@ -1,0 +1,3 @@
+version: 1
+security:
+  allow_ephemeral_self_hosted: true

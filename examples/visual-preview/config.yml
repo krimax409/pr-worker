@@ -1,0 +1,25 @@
+version: 1
+preview:
+  enabled: true
+  root: .
+  page: /
+  component: main
+  before_after: true
+  gif: true
+  video: true
+  webp: true
+  scenario:
+    - op: click
+      selector: button[aria-controls="menu"]
+    - op: wait
+      selector: nav:visible
+  viewports:
+    desktop:
+      - 1440
+      - 900
+    tablet:
+      - 820
+      - 1180
+    mobile:
+      - 390
+      - 844

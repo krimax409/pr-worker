@@ -1,0 +1,12 @@
+version: 1
+review:
+  enabled: true
+  engine: pr-agent
+  model: openai/replace-with-reviewer
+  provider: https://review.example.com/v1
+  min_severity: high
+  auto_fix: true
+  max_iterations: 2
+  max_cost_usd: 0.25
+  input_price: 1
+  output_price: 3

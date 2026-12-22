@@ -1,0 +1,25 @@
+name: Demo · deterministic local model
+on:
+  issue_comment:
+    types:
+      - created
+  workflow_dispatch:
+    inputs:
+      warm_visuals:
+        type: boolean
+        description: Also seed verified Playwright and FFmpeg archives
+        required: false
+        default: false
+permissions: {}
+jobs:
+  agent:
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+      checks: read
+    uses: krimax409/pr-worker/.github/workflows/agent.yml@041858ac6c18e162520e842ba966400f7ddf3424
+    if: github.repository == 'krimax409/pr-worker' && github.actor == github.repository_owner && (github.event_name == 'workflow_dispatch' || startsWith(github.event.comment.body, '@worker') || startsWith(github.event.comment.body, '/pr-worker'))
+    with:
+      demo_fixture: true
