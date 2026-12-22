@@ -1,3 +1,4 @@
+import { detectManager, pnpmProjects } from './pnpm.ts';
 import { acquire, encoder } from './acquire.ts';
 import {
   mkdir,
@@ -171,6 +172,7 @@ export async function preview(
   motion: boolean,
   signal: AbortSignal,
   warnings: string[] = [],
+  mounts: Map<string, string[]> = new Map(),
 ) {
   return temporary('pw', async (d) => {
     await preparePW(d, signal);
@@ -204,6 +206,7 @@ export async function preview(
           'type=bind,src=' + dst + ',dst=/out',
           '-w',
           '/work',
+          ...(mounts.get(work) ?? []),
         ],
         ['node', '/tools/capture.cjs'],
         { ms: 100000, signal, limit: 1e6 },
@@ -328,6 +331,21 @@ export async function verify(
   return temporary('registry-cache', async (cacheDir) => {
     const started = performance.now(),
       checks: Check[] = [];
+    const mounts = new Map<string, string[]>();
+    let pnpm: ReturnType<typeof pnpmProjects> | undefined;
+    const npmCache = join(cacheDir, 'npm'),
+      pnpmCache = join(cacheDir, 'pnpm');
+    async function prepareDependencies(dir: string) {
+      if (mounts.has(dir)) return;
+      if ((await detectManager(dir)) === 'pnpm') {
+        const load = await (pnpm ??= pnpmProjects(pnpmCache, signal));
+        mounts.set(dir, await load(dir));
+      } else {
+        await mkdir(npmCache, { recursive: true });
+        await sourceDeps(dir, signal, npmCache);
+        mounts.set(dir, []);
+      }
+    }
     const paths = changes.map((c) => c.path);
     const profile = chooseProfile(cfg.profile, paths);
     async function step(name: string, fn: () => Promise<unknown>) {
@@ -358,28 +376,38 @@ export async function verify(
     const pkg = await readFile(join(after, 'package.json'), 'utf8')
       .then(JSON.parse)
       .catch(() => null);
-    for (const [name, flag] of Object.entries(cfg.autoChecks)) {
-      if (
+    const selected = Object.entries(cfg.autoChecks).filter(
+      ([name, flag]) =>
         flag === true ||
-        (flag === 'auto' && profile !== 'content' && !explicit && pkg?.scripts?.[name])
-      ) {
-        if (!pkg?.scripts?.[name])
-          checks.push({
-            name,
-            status: 'failed',
-            detail: 'Required package script is missing',
-            ms: 0,
-          });
-        else if (
-          !commands.some((c) => c.length === 3 && c[0] === 'npm' && c[1] === 'run' && c[2] === name)
+        (flag === 'auto' && profile !== 'content' && !explicit && pkg?.scripts?.[name]),
+    );
+    const pm =
+      commands.length || selected.some(([name]) => pkg?.scripts?.[name])
+        ? await detectManager(after)
+        : 'npm';
+    for (const [name] of selected) {
+      if (!pkg?.scripts?.[name])
+        checks.push({
+          name,
+          status: 'failed',
+          detail: 'Required package script is missing',
+          ms: 0,
+        });
+      else if (
+        !commands.some(
+          (c) =>
+            c[0] === pm &&
+            ((c.length === 3 && c[1] === 'run' && c[2] === name) ||
+              (pm === 'pnpm' && c.length === 2 && c[1] === name)),
         )
-          commands.push(['npm', 'run', name]);
-      }
+      )
+        commands.push([pm, 'run', name]);
     }
     if (commands?.length) {
       if (await exists(join(after, 'package.json'))) {
         const meta = JSON.parse(await readFile(join(after, 'package.json'), 'utf8'));
         if (
+          pm === 'pnpm' ||
           Object.keys({
             ...meta.dependencies,
             ...meta.devDependencies,
@@ -387,7 +415,7 @@ export async function verify(
           }).length
         )
           depsReady = await step('Install locked dependencies (scripts disabled)', () =>
-            sourceDeps(after, signal, cacheDir),
+            prepareDependencies(after),
           );
       }
       if (depsReady)
@@ -406,6 +434,7 @@ export async function verify(
                     '/work',
                     '--mount',
                     'type=bind,src=' + after + ',dst=/work',
+                    ...(mounts.get(after) ?? []),
                   ],
                   cmd,
                   { ms: 180000, signal, limit: 3e6 },
@@ -453,21 +482,23 @@ export async function verify(
               'SPA preview requires its built output directory (preview.root/build) or a trusted preview.command',
             );
           if (!cfg.preview.command && !cfg.preview.build && !missing) continue;
+          const manager = await detectManager(dir);
           const build =
             cfg.preview.build ??
             (!cfg.preview.command && missing && pkg?.scripts?.build
-              ? ['npm', 'run', 'build']
+              ? [manager, 'run', 'build']
               : undefined);
           if (
             pkg &&
-            Object.keys({
-              ...pkg.dependencies,
-              ...pkg.devDependencies,
-              ...pkg.optionalDependencies,
-            }).length &&
-            !(await exists(join(dir, 'node_modules')))
+            (manager === 'pnpm' ||
+              Object.keys({
+                ...pkg.dependencies,
+                ...pkg.devDependencies,
+                ...pkg.optionalDependencies,
+              }).length) &&
+            !mounts.has(dir)
           )
-            await sourceDeps(dir, signal, cacheDir);
+            await prepareDependencies(dir);
           if (build)
             await container(
               cfg.checkImage ?? NODE_IMAGE,
@@ -480,6 +511,7 @@ export async function verify(
                 'HOME=/tmp',
                 '--mount',
                 'type=bind,src=' + dir + ',dst=/work',
+                ...(mounts.get(dir) ?? []),
               ],
               build,
               { signal, ms: 180000, limit: 2e6 },
@@ -492,7 +524,17 @@ export async function verify(
           (cfg.preview.gif === 'auto' &&
             (/animat|анимац|transition/i.test(title) || !!cfg.preview.scenario.length));
         const warnings: string[] = [];
-        const files = await preview(cfg, before, cleanAfter, out, assets, motion, signal, warnings);
+        const files = await preview(
+          cfg,
+          before,
+          cleanAfter,
+          out,
+          assets,
+          motion,
+          signal,
+          warnings,
+          mounts,
+        );
         result = {
           status: warnings.length ? 'partial' : 'created',
           files,

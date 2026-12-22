@@ -1,0 +1,9 @@
+{
+  "name": "worker-workspace-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.28.1",
+  "scripts": { "build": "next build", "lint": "eslint pages packages", "check:fixture": "node scripts-check.cjs" },
+  "dependencies": { "@worker-fixture/banner": "workspace:*", "next": "16.2.6", "react": "19.2.6", "react-dom": "19.2.6" },
+  "devDependencies": { "eslint": "9.39.4" }
+}

@@ -38,6 +38,8 @@ test(
         assert.ok(result.checks.some((x) => x.name === 'npm run test' && x.status === 'failed'));
         assert.ok(result.checks.some((x) => x.name === 'node -v' && x.status === 'passed'));
       }
+      // Text-only auto profiles must not demand the target project's toolchain.
+      await writeFile(join(d, 'package.json'), JSON.stringify({ packageManager: 'pnpm@9.0.0' }));
       const c = readConfig('preview: {enabled: false}');
       const r = await verify(
         c,

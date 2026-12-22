@@ -40,7 +40,7 @@ export function candidate(path: string, cfg: Config) {
   );
 }
 export function dependencyPath(p: string) {
-  return /(^|\/)(?:package(?:-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo(?:\.toml|\.lock)|go\.(?:mod|sum)|pyproject\.toml|requirements[^/]*\.txt|uv\.lock|Gemfile(?:\.lock)?)$/.test(
+  return /(^|\/)(?:package(?:-lock)?\.json|pnpm-(?:lock|workspace)\.yaml|yarn\.lock|bun\.lockb?|Cargo(?:\.toml|\.lock)|go\.(?:mod|sum)|pyproject\.toml|requirements[^/]*\.txt|uv\.lock|Gemfile(?:\.lock)?)$/.test(
     p,
   );
 }
@@ -108,7 +108,19 @@ export async function snapshot(
     const b = raw.subarray(lf + 1, lf + 1 + e.size);
     at = lf + 1 + e.size;
     if (raw[at++] !== 10 || gitBlob(b) !== e.oid) throw Error('Canonical blob integrity failure');
-    if (!safeData(e.path, b)) continue;
+    const signature = b.subarray(0, 4).toString('hex');
+    const font =
+      purpose === 'verify' &&
+      (
+        [
+          ['woff2', '774f4632'],
+          ['woff', '774f4646'],
+          ['ttf', '00010000'],
+          ['otf', '4f54544f'],
+        ] as const
+      ).some(([ext, magic]) => e.path.endsWith('.' + ext) && signature === magic) &&
+      !riskSecret(b.toString('utf8'));
+    if (!safeData(e.path, b) && !font) continue;
     await parents(dest, e.path);
     await writeFile(join(dest, e.path), b, { mode: e.mode === '100755' ? 0o700 : 0o600 });
     inv.set(e.path, { sha: e.oid, bytes: b, mode: e.mode });
@@ -172,7 +184,12 @@ export async function validate(
   for (const x of v.changes) {
     const c = obj(x),
       p = str(c.path, 512);
-    if (!candidate(p, cfg) || (!cfg.dependencyChanges && dependencyPath(p)) || seen.has(p))
+    if (
+      !candidate(p, cfg) ||
+      (cfg.editable.length && !cfg.editable.some((glob) => matchesGlob(p, glob))) ||
+      (!cfg.dependencyChanges && dependencyPath(p)) ||
+      seen.has(p)
+    )
       throw Error('Protected or duplicate path: ' + p);
     seen.add(p);
     if (

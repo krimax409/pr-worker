@@ -172,7 +172,7 @@ export function safePath(path: string) {
   );
 }
 const mandatory =
-  /(^|\/)(?:\.git[^/]*|\.pr-worker|\.opencode|opencode\.jsonc?|opencode\.lock(?:b)?|\.env(?:[.].*)?|\.agents|\.claude|\.codex|AGENTS\.md|CLAUDE\.md|\.ssh|\.npmrc|\.netrc|\.docker|\.aws|\.config|\.gnupg|\.gitmodules|\.gitattributes|\.hooks|node_modules|\.yarn|\.pnp\..*|[^/]*\.(?:pem|p12|pfx|key)|id_(?:rsa|ed25519)|credentials(?:\.json)?)($|\/)/i;
+  /(^|\/)(?:\.git[^/]*|\.pr-worker|\.opencode|opencode\.jsonc?|opencode\.lock(?:b)?|\.env(?:[.].*)?|\.agents|\.claude|\.codex|AGENTS\.md|CLAUDE\.md|\.ssh|\.npmrc|\.pnpmfile\.(?:[cm]?js)|pnpmfile\.(?:[cm]?js)|\.netrc|\.docker|\.aws|\.config|\.gnupg|\.gitmodules|\.gitattributes|\.hooks|node_modules|\.yarn|\.pnp\..*|[^/]*\.(?:pem|p12|pfx|key)|id_(?:rsa|ed25519)|credentials(?:\.json)?)($|\/)/i;
 export function protectedPath(path: string, c: { protected: string[] }) {
   return !safePath(path) || mandatory.test(path) || c.protected.some((p) => matchesGlob(path, p));
 }
@@ -204,6 +204,7 @@ export function readConfig(
     'preview',
     'review',
     'security',
+    'diagnostics',
   ]);
   if ((root.version ?? 1) !== 1) throw Error('Unsupported configuration version');
   const a = fields(root.agent, [
@@ -237,6 +238,8 @@ export function readConfig(
     g = fields(root.git, ['branch_prefix', 'draft', 'auto_merge', 'auto_pr', 'base_branch']),
     sec = fields(root.security, [
       'allowed_users',
+      'only_listed_users',
+      'editable_paths',
       'read_users',
       'protected_paths',
       'allow_ephemeral_self_hosted',
@@ -491,6 +494,9 @@ export function readConfig(
     draft: bool(g.draft, false),
     baseBranch: g.base_branch ? str(g.base_branch, 130) : undefined,
     protected: ['src/auth/**', 'src/payments/**', ...strs(sec.protected_paths ?? [], 50)],
+    onlyListed: bool(sec.only_listed_users, false),
+    editable: strs(sec.editable_paths ?? [], 50),
+    diagnostics: bool(fields(root.diagnostics, ['enabled']).enabled, false),
     allow: exempt(sec.allowed_users),
     read: exempt(sec.read_users),
     verificationSafe: strs(sec.verification_safe_paths ?? [], 50),
@@ -547,7 +553,7 @@ export function selectModel(cfg: Config, alias?: string, effort?: Effort) {
 }
 export function allowed(cfg: Config, login: string, permission: string, action: Verb) {
   return (
-    ['write', 'maintain', 'admin'].includes(permission) ||
+    (!cfg.onlyListed && ['write', 'maintain', 'admin'].includes(permission)) ||
     cfg.allow.includes(login.toLowerCase()) ||
     (['help', 'status', 'ask', 'plan'].includes(action) && cfg.read.includes(login.toLowerCase()))
   );

@@ -14,7 +14,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       child = spawn(cfg.command[0], cfg.command.slice(1), {
         cwd: '/work',
         stdio: 'ignore',
-        env: { PATH: process.env.PATH, HOME: '/tmp', PORT: String(cfg.port), HOST: '127.0.0.1' },
+        env: {
+          PATH: process.env.PATH,
+          HOME: '/tmp',
+          CI: 'true',
+          NEXT_TELEMETRY_DISABLED: '1',
+          CACHE_DIR: '/tmp/pr-worker-cache',
+          XDG_CACHE_HOME: '/tmp/pr-worker-cache',
+          CIRCLE_NODE_TOTAL: '2',
+          STORYBOOK_DISABLE_TELEMETRY: '1',
+          npm_config_manage_package_manager_versions: 'false',
+          PORT: String(cfg.port),
+          HOST: '127.0.0.1',
+        },
       });
     } else {
       const mime = {
