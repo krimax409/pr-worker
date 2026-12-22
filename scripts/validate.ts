@@ -80,6 +80,7 @@ const diagnosticsStep = cycle.jobs.work.steps.find((s: any) =>
 assert.ok(diagnosticsStep);
 assert.ok(
   diagnosticsStep.if.includes('github.event.repository.private == true') &&
+    diagnosticsStep.if.includes("github.event.repository.visibility == 'private'") &&
     diagnosticsStep.if.includes("steps.work.outputs.diagnostics == 'true'"),
 );
 assert.equal(diagnosticsStep.with.path, '${{ runner.temp }}/pr-worker/diagnostics/metrics.json');

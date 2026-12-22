@@ -317,7 +317,7 @@ rjob.work = job(
     }),
     {
       name: 'Save optional private aggregate diagnostics',
-      if: "always() && github.event.repository.private == true && steps.work.outputs.diagnostics == 'true'",
+      if: "always() && github.event.repository.private == true && github.event.repository.visibility == 'private' && steps.work.outputs.diagnostics == 'true'",
       uses: up,
       with: {
         name: artifact('diagnostics'),

@@ -13,7 +13,7 @@ import {
   realpath,
 } from 'node:fs/promises';
 import { join, resolve, sep, isAbsolute, dirname } from 'node:path';
-import type { Config } from './policy.ts';
+import type { Config, RepositoryVisibility } from './policy.ts';
 import { withServices } from './services.ts';
 import { chooseProfile, safePath } from './policy.ts';
 import type { MediaFile } from './media.ts';
@@ -327,7 +327,7 @@ export async function verify(
   title: string,
   signal: AbortSignal,
   cleanAfter = after,
-  privateRepository?: boolean,
+  visibility?: RepositoryVisibility,
 ): Promise<Verification> {
   return temporary('registry-cache', async (cacheDir) => {
     const started = performance.now(),
@@ -342,7 +342,7 @@ export async function verify(
         const load = await (pnpm ??= pnpmProjects(
           pnpmCache,
           signal,
-          privateRepository === false ? undefined : cfg.approvedPnpmLocks,
+          visibility === 'public' ? undefined : cfg.approvedPnpmLocks,
         ));
         mounts.set(dir, await load(dir));
       } else {

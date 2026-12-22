@@ -16,7 +16,7 @@ test('private or unknown visibility denies a new lock before any network request
       throw Error('Network disabled by fixture');
     };
     try {
-      for (const visibility of [true, undefined]) {
+      for (const visibility of ['private', undefined] as const) {
         // Both a missing consent list and a different previously approved lock fail closed.
         for (const locks of [[], ['a'.repeat(64)]]) {
           const cfg = readConfig(
@@ -76,7 +76,7 @@ test('private or unknown visibility denies a new lock before any network request
         '',
         new AbortController().signal,
         current,
-        true,
+        'private',
       );
       assert.equal(result.preview.status, 'failed');
       assert.match(result.preview.reason ?? '', /approved.*pnpm lockfile/i);
@@ -135,7 +135,7 @@ test(
         'Fixture',
         AbortSignal.timeout(570000),
         fresh,
-        true,
+        'private',
       );
       assert.ok(
         v.checks.every((c) => c.status === 'passed'),

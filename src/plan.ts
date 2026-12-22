@@ -16,9 +16,10 @@ import {
   selectModel,
   safeText,
   protectedPath,
+  repositoryVisibility,
   riskSecret,
 } from './policy.ts';
-import type { CRequest } from './policy.ts';
+import type { CRequest, RepositoryVisibility } from './policy.ts';
 import { isSha } from './files.ts';
 type J = Record<string, any>;
 export type Plan = {
@@ -66,7 +67,7 @@ export type Plan = {
   bot: string;
   publisher?: string;
   demo: boolean;
-  privateRepository?: boolean;
+  repositoryVisibility?: RepositoryVisibility;
 };
 export type Defaults = { url?: string; model?: string; protocol?: string; language?: string };
 export const help =
@@ -501,8 +502,7 @@ export async function prepare(
       instructions: safeText(instructions),
       bot,
       publisher,
-      privateRepository:
-        typeof e.repository.private === 'boolean' ? e.repository.private : undefined,
+      repositoryVisibility: repositoryVisibility(e.repository),
       demo: env.demo ?? false,
     };
   } catch (error) {

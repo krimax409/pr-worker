@@ -343,7 +343,7 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
       await temporary('work', async (dir) => {
         const inv = await snapshot(resolve(inputs('checkout') || 'source'), p.source, cfg, dir);
         const fixture = p.demo ? await fixtureRun(p.task, p.request.text) : null;
-        const trace = privateDiagnostics(cfg.diagnostics, p.privateRepository)
+        const trace = privateDiagnostics(cfg.diagnostics, p.repositoryVisibility)
           ? diagnosticEvents()
           : null;
         let successful = false;
@@ -451,7 +451,7 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
         p.task.title + ' ' + p.request.text,
         signal,
         after,
-        p.privateRepository,
+        p.repositoryVisibility,
       );
       for (const check of v.checks)
         if (check.status === 'failed')

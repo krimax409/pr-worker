@@ -2,6 +2,16 @@
 import type { Service } from './services.ts';
 import { parseDocument } from 'yaml';
 import { matchesGlob } from 'node:path';
+export type RepositoryVisibility = 'public' | 'private';
+/** A missing, conflicting or enterprise-internal event must not imply either permission. */
+export function repositoryVisibility(repository: {
+  visibility?: unknown;
+  private?: unknown;
+}): RepositoryVisibility | undefined {
+  if (repository.visibility === 'public' && repository.private === false) return 'public';
+  if (repository.visibility === 'private' && repository.private === true) return 'private';
+  return undefined;
+}
 export const verbs = [
   'fix',
   'plan',

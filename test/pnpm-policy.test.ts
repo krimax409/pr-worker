@@ -2,11 +2,31 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { parse } from 'yaml';
-import { allowed, readConfig } from '../src/policy.ts';
+import { allowed, readConfig, repositoryVisibility } from '../src/policy.ts';
 import { registryResponse, validatePnpmLock } from '../src/pnpm.ts';
 import { diagnosticEvents, diagnosticSignal, privateDiagnostics } from '../src/diagnostics.ts';
 import { dependencyPath, validate } from '../src/files.ts';
 
+test('only consistent, explicit public or private visibility may grant matching capabilities', () => {
+  for (const [repo, expected] of [
+    [{ visibility: 'public', private: false }, 'public'],
+    [{ visibility: 'private', private: true }, 'private'],
+    [{ visibility: 'internal', private: false }, undefined],
+    [{ visibility: 'internal', private: true }, undefined],
+    [{ visibility: 'private', private: false }, undefined],
+    [{ visibility: 'public', private: true }, undefined],
+    [{ private: true }, undefined],
+    [{ private: false }, undefined],
+    [{ visibility: 'public' }, undefined],
+    [{ visibility: 'private' }, undefined],
+    [{ visibility: 'unknown', private: false }, undefined],
+    [{}, undefined],
+  ] as const) {
+    const actual = repositoryVisibility(repo);
+    assert.equal(actual, expected);
+    assert.equal(privateDiagnostics(true, actual), expected === 'private');
+  }
+});
 const raw = () => readFile('fixtures/pnpm-site/pnpm-lock.yaml', 'utf8');
 test('registry retries a transient response at most once without retrying permanent failures', async () => {
   for (const [statuses, result, calls] of [
@@ -68,10 +88,10 @@ test('strict allowlist and diagnostic summaries are both opt-in', () => {
   assert.throws(() => readConfig('security: {approved_public_pnpm_locks: [review-later]}'));
 
   assert.equal(readConfig('').diagnostics, false);
-  assert.equal(privateDiagnostics(true, true), true);
+  assert.equal(privateDiagnostics(true, 'private'), true);
   for (const [enabled, privateRepo] of [
-    [false, true],
-    [true, false],
+    [false, 'private'],
+    [true, 'public'],
     [true, undefined],
   ] as const)
     assert.equal(privateDiagnostics(enabled, privateRepo), false);

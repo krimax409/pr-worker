@@ -1,3 +1,4 @@
+import type { RepositoryVisibility } from './policy.ts';
 const toolNames = ['read', 'glob', 'grep', 'edit', 'write'] as const;
 type Tool = (typeof toolNames)[number];
 export type DiagnosticSignal =
@@ -14,8 +15,8 @@ export function diagnosticSignal(event: { type?: unknown; part?: any }): Diagnos
   }
   return null;
 }
-export const privateDiagnostics = (enabled: boolean, privateRepository?: boolean) =>
-  enabled && privateRepository === true;
+export const privateDiagnostics = (enabled: boolean, visibility?: RepositoryVisibility) =>
+  enabled && visibility === 'private';
 export function diagnosticEvents() {
   const started = performance.now(),
     tools: Record<Tool, number> = { read: 0, glob: 0, grep: 0, edit: 0, write: 0 };
