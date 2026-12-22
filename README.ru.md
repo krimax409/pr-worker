@@ -4,6 +4,8 @@
 
 [English](README.md) · [Настройка и ограничения](docs/configuration.ru.md) · [Эксплуатация, безопасность и диагностика](docs/operations.ru.md) · [Безопасность](SECURITY.md) · [Проверки и измерения](docs/verification.md)
 
+Поддерживаются npm и [pnpm-workspaces с точной версией 10.28.1](docs/configuration.ru.md#pnpm-и-безопасный-пилот). [Что сохраняется после задачи](docs/configuration.ru.md#какие-данные-остаются).
+
 ## Посмотреть в действии
 
 [Задача о футере](https://github.com/krimax409/pr-worker/issues/1) → [запуск Actions](https://github.com/krimax409/pr-worker/actions/runs/51167878010) → [готовый PR](https://github.com/krimax409/pr-worker/pull/3). Ревьюер нашёл черновую подпись; coding-агент исправил её, а [следующий комментарий](https://github.com/krimax409/pr-worker/pull/3#issuecomment-7967599846) уменьшил шрифт в том же PR. В [отдельном PR](https://github.com/krimax409/pr-worker/pull/4) ускорена анимация меню. GitHub, OpenCode, PR-Agent и Chromium настоящие; вместо платных моделей использован локальный детерминированный API.
@@ -39,7 +41,7 @@ jobs:
       issues: write
       pull-requests: write
       checks: read
-    uses: krimax409/pr-worker/.github/workflows/agent.yml@041858ac6c18e162520e842ba966400f7ddf3424
+    uses: krimax409/pr-worker/.github/workflows/agent.yml@2ba6252c3467d7b6500c55d479e8fa6fa4ca90ee
     secrets:
       WORKER_API_KEY: ${{ secrets.WORKER_API_KEY }}
 ```

@@ -41,7 +41,7 @@ jobs:
       issues: write
       pull-requests: write
       checks: read
-    uses: krimax409/pr-worker/.github/workflows/agent.yml@041858ac6c18e162520e842ba966400f7ddf3424
+    uses: krimax409/pr-worker/.github/workflows/agent.yml@2ba6252c3467d7b6500c55d479e8fa6fa4ca90ee
     secrets:
       WORKER_API_KEY: ${{ secrets.WORKER_API_KEY }}
 ```
@@ -80,11 +80,14 @@ The trigger must start the comment; quotes, code fences and casual mentions do n
 - **Review:** Optionally give PR-Agent its own model, endpoint, credential, prompt, severity threshold, budget and up to two repair iterations. Feedback is bound to the diff, not copied from arbitrary PR comments. A skipped or unavailable review is never reported as passed.
 - **Reporting:** An English or Russian task comment links the PR, run, checks and artifacts. Token and cost fields are populated only when available; estimated costs are labeled. No chain of thought or raw provider logs are posted.
 
+**Package managers:** npm lock v2/v3 and [pinned pnpm 10 workspaces](docs/configuration.md#pnpm-10-workspaces), including isolated Next build/preview. [Run data and private diagnostics](docs/configuration.md#what-survives-a-run).
+
 ## Choose a recipe
 
 | Recipe | Start here |
 |---|---|
 | One workflow, no config | [Minimal workflow](examples/minimal/workflow.yml) |
+| A pnpm-based Next workspace | [Pinned workspace recipe](examples/pnpm-workspace/config.yml) |
 | Use an OpenAI-compatible gateway | [Gateway configuration](examples/compatible-gateway/config.yml) |
 | Use another model protocol/prefix | [Custom provider](examples/custom-provider/config.yml) |
 | Test a frontend | [Frontend profile](examples/frontend/config.yml) |
@@ -98,4 +101,4 @@ Copy a recipe's `workflow.yml` to `.github/workflows/pr-worker.yml`; copy option
 
 Start with the [security boundary and permissions](SECURITY.md) before enabling writes. [Architecture and upstream decisions](docs/architecture.md) explain why the model has no shell or Git token. [Troubleshooting](docs/troubleshooting.md) covers missing PRs, shape mismatches, costs and preview failures. [Verification and limitations](docs/verification.md) distinguish real GitHub evidence, deterministic tests and untested environments.
 
-Development: Node 24+, Docker on Linux for isolation tests. Run `npm ci && npm run check`. Full real-binary tests: `WORKER_RUN_ENGINE=1 WORKER_RUN_VISUAL=1 WORKER_RUN_REVIEW=1 npm run test:integration`. See [contributing and releases](CONTRIBUTING.md) and [changelog](CHANGELOG.md). MIT licensed; [third-party components](docs/architecture.md) retain their licenses.
+Development: Node 24+, Docker on Linux for isolation tests. Run `npm ci && npm run check`. Full real-binary tests: `WORKER_RUN_ENGINE=1 WORKER_RUN_VISUAL=1 WORKER_RUN_REVIEW=1 WORKER_RUN_PNPM=1 npm run test:integration`. See [contributing and releases](CONTRIBUTING.md) and [changelog](CHANGELOG.md). MIT licensed; [third-party components](docs/architecture.md) retain their licenses.

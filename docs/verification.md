@@ -9,7 +9,13 @@ A release is identified by its immutable action and workflow SHAs. Run the indep
 
 Paid providers, production secrets, customer release pipelines, private S3 storage and real arm64 runners are not implied by these checks. Use an ephemeral staging repository first.
 
-## Local, clean-checkout rehearsal
+## Pinned pnpm workspace rehearsal
+
+The expanded local suite on Node 24.22.3/Linux x64 passed **37 unit tests and 29 full integration/E2E tests**, with no skips in full mode. The additional Next.js 16 fixture runs pinned pnpm 10.28.1, resolves a local workspace importer and a transitive public package, executes its check, lint and production build offline, and renders distinct before/after screenshots in Chromium. A local Chat Completions server verified the exact MAX body emitted by the real OpenCode binary; this is not a paid-provider test. The tests never send customer source to a model.
+
+[Current startup measurements](evidence/pnpm-startup.json): **245,477 bytes bundled** (80,666 gzip); median **33.50 ms** for a fresh Node process with the OS filesystem cache warm. The numbers below are historical reference results, not estimates of application builds.
+
+## Initial alpha: local clean-checkout rehearsal
 
 Node 24.22.3 / Linux x64: **32 unit tests**, **28 full integration and real-binary/fixture E2E tests**, zero skipped in the full mode. The full suite completed in **35.01 s** with pre-fetched, integrity-verified third-party archives. Six workflow files, seven installation recipes and the byte-identical production bundle were checked. The lightweight integration mode deliberately skips tests that need optional executors.
 

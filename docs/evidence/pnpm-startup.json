@@ -1,0 +1,37 @@
+{
+  "method": "31 fresh OS Node processes per variant, interleaved, first observation separately. Warm filesystem, no page cache eviction. RSS measured at runtime initialization, not operating peak.",
+  "cpu": "AMD Ryzen 9 7950X 16-Core Processor",
+  "node": "v24.22.3",
+  "platform": "linux-x64",
+  "bytes": 245477,
+  "gzipBytes": 80666,
+  "requiredActionFilesBytes": 256083,
+  "plain": {
+    "first": {
+      "elapsed": 21.75,
+      "rss": 48087040,
+      "userCPUTime": 10323,
+      "systemCPUTime": 7365
+    },
+    "freshProcessWarmMedianMs": 21.34,
+    "freshProcessWarmP95Ms": 24.2,
+    "medianRssBytes": 48132096,
+    "medianUserCpuUs": 10353,
+    "medianSystemCpuUs": 7105
+  },
+  "action": {
+    "first": {
+      "elapsed": 34.92,
+      "rss": 58540032,
+      "userCPUTime": 26397,
+      "systemCPUTime": 5703
+    },
+    "freshProcessWarmMedianMs": 33.5,
+    "freshProcessWarmP95Ms": 39.57,
+    "medianRssBytes": 58925056,
+    "medianUserCpuUs": 22764,
+    "medianSystemCpuUs": 8543
+  },
+  "incrementalMedianMs": 12.16,
+  "incrementalMedianRssBytes": 10792960
+}

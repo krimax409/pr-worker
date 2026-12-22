@@ -6,7 +6,7 @@ Node 24 or 26 on Linux, Git and npm. Docker with non-root-isolated Linux contain
 npm ci --ignore-scripts
 npm run check
 node scripts/doclinks.mjs
-WORKER_RUN_ENGINE=1 WORKER_RUN_VISUAL=1 WORKER_RUN_REVIEW=1 npm run test:integration
+WORKER_RUN_ENGINE=1 WORKER_RUN_VISUAL=1 WORKER_RUN_REVIEW=1 WORKER_RUN_PNPM=1 npm run test:integration
 npm run bench
 ```
 
