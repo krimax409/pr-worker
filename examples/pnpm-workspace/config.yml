@@ -22,5 +22,7 @@ security:
   editable_paths:
     - pages/**
     - packages/ui/**
+  approved_public_pnpm_locks:
+    - 4966c3e2ee531d39da75cc68ad0877c8a3d7033a65b8404ad354c0ec926ee731
 diagnostics:
   enabled: false

@@ -4,7 +4,7 @@
 
 [English](README.md) · [Настройка и ограничения](docs/configuration.ru.md) · [Эксплуатация, безопасность и диагностика](docs/operations.ru.md) · [Безопасность](SECURITY.md) · [Проверки и измерения](docs/verification.md)
 
-Поддерживаются npm и [pnpm-workspaces с точной версией 10.28.1](docs/configuration.ru.md#pnpm-и-безопасный-пилот). [Что сохраняется после задачи](docs/configuration.ru.md#какие-данные-остаются).
+Поддерживаются npm и [pnpm-workspaces с точной версией 10.28.1](docs/configuration.ru.md#pnpm-и-безопасный-пилот). Для приватного репозитория сначала явно разрешите отпечаток lock-файла: публичный npm видит имена и версии пакетов. [Что сохраняется после задачи](docs/configuration.ru.md#какие-данные-остаются).
 
 ## Посмотреть в действии
 
@@ -41,7 +41,7 @@ jobs:
       issues: write
       pull-requests: write
       checks: read
-    uses: krimax409/pr-worker/.github/workflows/agent.yml@2ba6252c3467d7b6500c55d479e8fa6fa4ca90ee
+    uses: krimax409/pr-worker/.github/workflows/agent.yml@f9fa6364d8d904e269dcefe7f1e515c0203e6593
     secrets:
       WORKER_API_KEY: ${{ secrets.WORKER_API_KEY }}
 ```

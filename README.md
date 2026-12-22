@@ -41,7 +41,7 @@ jobs:
       issues: write
       pull-requests: write
       checks: read
-    uses: krimax409/pr-worker/.github/workflows/agent.yml@2ba6252c3467d7b6500c55d479e8fa6fa4ca90ee
+    uses: krimax409/pr-worker/.github/workflows/agent.yml@f9fa6364d8d904e269dcefe7f1e515c0203e6593
     secrets:
       WORKER_API_KEY: ${{ secrets.WORKER_API_KEY }}
 ```
@@ -80,7 +80,7 @@ The trigger must start the comment; quotes, code fences and casual mentions do n
 - **Review:** Optionally give PR-Agent its own model, endpoint, credential, prompt, severity threshold, budget and up to two repair iterations. Feedback is bound to the diff, not copied from arbitrary PR comments. A skipped or unavailable review is never reported as passed.
 - **Reporting:** An English or Russian task comment links the PR, run, checks and artifacts. Token and cost fields are populated only when available; estimated costs are labeled. No chain of thought or raw provider logs are posted.
 
-**Package managers:** npm lock v2/v3 and [pinned pnpm 10 workspaces](docs/configuration.md#pnpm-10-workspaces), including isolated Next build/preview. [Run data and private diagnostics](docs/configuration.md#what-survives-a-run).
+**Package managers:** npm lock v2/v3 and [pinned pnpm 10 workspaces](docs/configuration.md#pnpm-10-workspaces), including isolated Next build/preview. Private repositories explicitly approve the reviewed lockfile before any pnpm dependency names are sent to the public registry. [Run data and private diagnostics](docs/configuration.md#what-survives-a-run).
 
 ## Choose a recipe
 

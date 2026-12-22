@@ -11,9 +11,9 @@ Paid providers, production secrets, customer release pipelines, private S3 stora
 
 ## Pinned pnpm workspace rehearsal
 
-The expanded local suite on Node 24.22.3/Linux x64 passed **37 unit tests and 29 full integration/E2E tests**, with no skips in full mode. The additional Next.js 16 fixture runs pinned pnpm 10.28.1, resolves a local workspace importer and a transitive public package, executes its check, lint and production build offline, and renders distinct before/after screenshots in Chromium. A local Chat Completions server verified the exact MAX body emitted by the real OpenCode binary; this is not a paid-provider test. The tests never send customer source to a model.
+The expanded local suite on Node 24.22.3/Linux x64 passed **37 unit tests and 30 full integration/E2E tests**, with no skips in full mode. The additional Next.js 16 fixture runs pinned pnpm 10.28.1, resolves a local workspace importer and a transitive public package, executes its check, lint and production build offline, and renders distinct before/after screenshots in Chromium. A local Chat Completions server verified the exact MAX body emitted by the real OpenCode binary; this is not a paid-provider test. The tests never send customer source to a model.
 
-[Current startup measurements](evidence/pnpm-startup.json): **245,477 bytes bundled** (80,666 gzip); median **33.50 ms** for a fresh Node process with the OS filesystem cache warm. The numbers below are historical reference results, not estimates of application builds.
+[Current startup measurements](evidence/pnpm-startup.json): **246,061 bytes bundled** (80,901 gzip); median **32.41 ms** for a fresh Node process with the OS filesystem cache warm. The numbers below are historical reference results, not estimates of application builds.
 
 ## Initial alpha: local clean-checkout rehearsal
 
