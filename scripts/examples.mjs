@@ -57,6 +57,10 @@ const ex = {
         only_listed_users: true,
         allowed_users: ['replace-with-maintainer'],
         editable_paths: ['pages/**', 'packages/ui/**'],
+        // The bundled public Next fixture only; replace after reviewing your own complete lock.
+        approved_public_pnpm_locks: [
+          '4966c3e2ee531d39da75cc68ad0877c8a3d7033a65b8404ad354c0ec926ee731',
+        ],
       },
       diagnostics: { enabled: false },
     },

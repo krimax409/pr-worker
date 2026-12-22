@@ -79,7 +79,7 @@ for (const protocol of ['openai-compatible', 'responses', 'anthropic'])
           assert.ok(metrics.completedSteps >= 1);
           assert.equal(res.usage.requests, write ? 3 : 1);
           assert.ok(
-            api.seen.every((a) => a.key && a.effort === effort),
+            api.seen.every((a) => a.key && a.effort === effort && a.model === 'demo-fixture'),
             JSON.stringify(api.seen),
           );
           if (write)

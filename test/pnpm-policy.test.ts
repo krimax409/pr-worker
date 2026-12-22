@@ -64,6 +64,9 @@ test('strict allowlist and diagnostic summaries are both opt-in', () => {
   assert.equal(allowed(cfg, 'pilot', 'write', 'fix'), true);
   assert.equal(allowed(readConfig(''), 'other', 'admin', 'fix'), true);
   assert.equal(cfg.diagnostics, true);
+  assert.deepEqual(cfg.approvedPnpmLocks, []);
+  assert.throws(() => readConfig('security: {approved_public_pnpm_locks: [review-later]}'));
+
   assert.equal(readConfig('').diagnostics, false);
   assert.equal(privateDiagnostics(true, true), true);
   for (const [enabled, privateRepo] of [

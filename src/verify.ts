@@ -327,6 +327,7 @@ export async function verify(
   title: string,
   signal: AbortSignal,
   cleanAfter = after,
+  privateRepository?: boolean,
 ): Promise<Verification> {
   return temporary('registry-cache', async (cacheDir) => {
     const started = performance.now(),
@@ -338,7 +339,11 @@ export async function verify(
     async function prepareDependencies(dir: string) {
       if (mounts.has(dir)) return;
       if ((await detectManager(dir)) === 'pnpm') {
-        const load = await (pnpm ??= pnpmProjects(pnpmCache, signal));
+        const load = await (pnpm ??= pnpmProjects(
+          pnpmCache,
+          signal,
+          privateRepository === false ? undefined : cfg.approvedPnpmLocks,
+        ));
         mounts.set(dir, await load(dir));
       } else {
         await mkdir(npmCache, { recursive: true });

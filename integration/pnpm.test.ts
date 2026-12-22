@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cp, readFile, writeFile } from 'node:fs/promises';
@@ -6,6 +7,84 @@ import { temporary } from '../src/process.ts';
 import { verify } from '../src/verify.ts';
 import { readConfig } from '../src/policy.ts';
 
+test('private or unknown visibility denies a new lock before any network request', async () =>
+  temporary('lock-consent', async (d) => {
+    const original = globalThis.fetch;
+    let requests = 0;
+    globalThis.fetch = async () => {
+      requests++;
+      throw Error('Network disabled by fixture');
+    };
+    try {
+      for (const visibility of [true, undefined]) {
+        // Both a missing consent list and a different previously approved lock fail closed.
+        for (const locks of [[], ['a'.repeat(64)]]) {
+          const cfg = readConfig(
+            JSON.stringify({
+              checks: { lint: true },
+              preview: { enabled: false },
+              security: { approved_public_pnpm_locks: locks },
+            }),
+          );
+          const r = await verify(
+            cfg,
+            [],
+            resolve('fixtures/pnpm-site'),
+            resolve('fixtures/pnpm-site'),
+            join(d, 'out'),
+            resolve('assets'),
+            false,
+            '',
+            new AbortController().signal,
+            resolve('fixtures/pnpm-site'),
+            visibility,
+          );
+          assert.match(
+            r.checks.find((c) => c.status === 'failed')?.detail ?? '',
+            /approved.*pnpm lockfile/i,
+          );
+          assert.equal(requests, 0);
+        }
+      }
+      // A newer approved lock must not implicitly approve the older preview tree.
+      const current = resolve('fixtures/pnpm-site'),
+        earlier = join(d, 'earlier');
+      await cp(current, earlier, { recursive: true });
+      const bytes = await readFile(join(current, 'pnpm-lock.yaml'));
+      await writeFile(
+        join(earlier, 'pnpm-lock.yaml'),
+        Buffer.concat([Buffer.from('# earlier revision\n'), bytes]),
+      );
+      const cfg = readConfig(
+        JSON.stringify({
+          agent: { profile: 'content' },
+          checks: { lint: false, build: false, tests: false, typecheck: false },
+          preview: { enabled: true, root: 'out', build: ['pnpm', 'run', 'build'] },
+          security: {
+            approved_public_pnpm_locks: [createHash('sha256').update(bytes).digest('hex')],
+          },
+        }),
+      );
+      const result = await verify(
+        cfg,
+        [],
+        earlier,
+        current,
+        join(d, 'preview'),
+        resolve('assets'),
+        true,
+        '',
+        new AbortController().signal,
+        current,
+        true,
+      );
+      assert.equal(result.preview.status, 'failed');
+      assert.match(result.preview.reason ?? '', /approved.*pnpm lockfile/i);
+      assert.equal(requests, 0);
+    } finally {
+      globalThis.fetch = original;
+    }
+  }));
 test(
   'pinned real pnpm workspace: internal links, lint, Next build and isolated before/after Chromium',
   { skip: !process.env.WORKER_RUN_PNPM, timeout: 600000 },
@@ -28,6 +107,9 @@ test(
       const lock = await readFile(join(before, 'pnpm-lock.yaml'));
       const cfg = readConfig(
         JSON.stringify({
+          security: {
+            approved_public_pnpm_locks: [createHash('sha256').update(lock).digest('hex')],
+          },
           checks: {
             lint: true,
             build: true,
@@ -53,6 +135,7 @@ test(
         'Fixture',
         AbortSignal.timeout(570000),
         fresh,
+        true,
       );
       assert.ok(
         v.checks.every((c) => c.status === 'passed'),

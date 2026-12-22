@@ -451,6 +451,7 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
         p.task.title + ' ' + p.request.text,
         signal,
         after,
+        p.privateRepository,
       );
       for (const check of v.checks)
         if (check.status === 'failed')

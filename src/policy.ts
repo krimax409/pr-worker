@@ -239,6 +239,7 @@ export function readConfig(
     sec = fields(root.security, [
       'allowed_users',
       'only_listed_users',
+      'approved_public_pnpm_locks',
       'editable_paths',
       'read_users',
       'protected_paths',
@@ -495,6 +496,11 @@ export function readConfig(
     baseBranch: g.base_branch ? str(g.base_branch, 130) : undefined,
     protected: ['src/auth/**', 'src/payments/**', ...strs(sec.protected_paths ?? [], 50)],
     onlyListed: bool(sec.only_listed_users, false),
+    approvedPnpmLocks: strs(sec.approved_public_pnpm_locks ?? [], 8).map((v) => {
+      if (!/^[a-f0-9]{64}$/.test(v))
+        throw Error('Expected the SHA-256 of reviewed pnpm-lock.yaml bytes');
+      return v;
+    }),
     editable: strs(sec.editable_paths ?? [], 50),
     diagnostics: bool(fields(root.diagnostics, ['enabled']).enabled, false),
     allow: exempt(sec.allowed_users),

@@ -501,7 +501,8 @@ export async function prepare(
       instructions: safeText(instructions),
       bot,
       publisher,
-      privateRepository: e.repository.private === true,
+      privateRepository:
+        typeof e.repository.private === 'boolean' ? e.repository.private : undefined,
       demo: env.demo ?? false,
     };
   } catch (error) {

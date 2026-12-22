@@ -185,7 +185,10 @@ export function validatePnpmLock(raw: string) {
 async function boundedFile(p: string, limit: number) {
   const st = await lstat(p);
   if (!st.isFile() || st.size > limit) throw Error('Invalid pnpm project metadata');
-  return readFile(p, 'utf8');
+  const bytes = await readFile(p);
+  // Preserve all valid UTF-8 bytes (including a BOM) for exact-lock consent; never
+  // authorize a different byte sequence that decoded to replacement characters.
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 const absent = async (p: string) =>
   (await lstat(p).catch((e: NodeJS.ErrnoException) => {
@@ -489,7 +492,11 @@ async function fetchLocked(
     await Promise.allSettled(pending.values());
   }
 }
-export async function pnpmProjects(temp: string, signal: AbortSignal) {
+export async function pnpmProjects(
+  temp: string,
+  signal: AbortSignal,
+  approvedLocks?: readonly string[],
+) {
   const cli = join(temp, 'tool'),
     projects = new Map<string, Promise<string>>();
   let tool: Promise<void> | undefined;
@@ -500,6 +507,14 @@ export async function pnpmProjects(temp: string, signal: AbortSignal) {
         .update(p.raw)
         .update(JSON.stringify([p.manifests, p.patterns]))
         .digest('hex');
+    if (
+      approvedLocks !== undefined &&
+      !approvedLocks.includes(createHash('sha256').update(p.raw).digest('hex'))
+    ) {
+      throw Error(
+        'No approved public pnpm lockfile matches these coordinates; review dependency disclosure before enabling registry access',
+      );
+    }
     let ready = projects.get(hash);
     if (!ready) {
       ready = (async () => {
