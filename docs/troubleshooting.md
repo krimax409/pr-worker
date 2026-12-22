@@ -2,6 +2,7 @@
 
 | Symptom | Check or action |
 |---|---|
+| Self-hosted pnpm fails with `listen EINVAL` before installation | Check the byte length of `TMPDIR`. The full Linux Unix-socket pathname includes generated directories and `registry.sock`; a 116-byte pathname failed in testing. Use an ephemeral runner's normal short `/tmp` or a short runner-owned, mode-0700 temporary directory. Do not make socket directories world-writable or grant network access. |
 | Nothing starts | The caller must exist on the default branch and listen to `issue_comment: created`. Begin a human-authored comment with a configured exact trigger. Author must have the appropriate repository permission or a trusted allowlist entry. Adding or quoting a command in an issue description isn't a run. |
 | Invalid option or model | Put flags before the task. Check the trusted `models` alias and declared effort variants. An unsupported model/effort has no silent fallback. `max` needs an explicit supported mapping. |
 | 401/403 from provider | Check the correct secret **name**, base, protocol, key scopes and required headers. Never paste the key or full raw trace into an issue. Reviewer uses a **separate** key. |
