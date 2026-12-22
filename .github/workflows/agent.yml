@@ -64,7 +64,7 @@ jobs:
           key: pr-worker-opencode-v2.6.7-${{ runner.arch }}-official-archive-v2
           lookup-only: true
       - id: verify_engine
-        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        uses: krimax409/pr-worker@157db402fe871a8f1506a2186c56e3773096ef29
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -86,7 +86,7 @@ jobs:
           key: pr-worker-preview-pw-1.66.1-ffmpeg-9.1-v2-${{ runner.arch }}
           lookup-only: true
       - id: verify_visual
-        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        uses: krimax409/pr-worker@157db402fe871a8f1506a2186c56e3773096ef29
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -116,7 +116,7 @@ jobs:
       checks: read
     steps:
       - id: prepare
-        uses: krimax409/pr-worker@4937224bac83d13ebd5013b3e4bebccc4e3b2eec
+        uses: krimax409/pr-worker@157db402fe871a8f1506a2186c56e3773096ef29
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
