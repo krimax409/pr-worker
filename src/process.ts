@@ -41,6 +41,7 @@ type Opt = {
   signal?: AbortSignal;
   ok?: number[];
   onLine?: (s: string) => void;
+  discardOutput?: boolean;
 };
 export const minimalEnv = (): NodeJS.ProcessEnv => ({
   PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin',
@@ -93,7 +94,7 @@ export async function run(
         stop(Error('Process output limit exceeded'));
         return;
       }
-      dst.push(b);
+      if (!o.discardOutput) dst.push(b);
       if (dst === out && o.onLine) {
         stash += b.toString();
         let i;

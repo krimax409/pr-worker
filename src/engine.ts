@@ -1,3 +1,4 @@
+import { diagnosticSignal, type DiagnosticSignal } from './diagnostics.ts';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, writeFile, chmod, rename, lstat, unlink } from 'node:fs/promises';
@@ -230,11 +231,23 @@ export interface AgentEngine {
     signal: AbortSignal;
     upstream?: string;
     attachmentURLs?: string[];
+    observe?: (event: DiagnosticSignal) => void;
   }): Promise<AgentResult>;
 }
 const BRIDGE = `const http=require('node:http'),net=require('node:net'),cp=require('node:child_process');const s=net.createServer(d=>{const u=net.connect('/cap/model.sock');u.on('error',()=>d.destroy());d.on('error',()=>u.destroy());d.pipe(u).pipe(d)});s.listen(47051,'127.0.0.1',()=>{const p=cp.spawn('/tools/opencode',process.argv.slice(1),{stdio:'inherit'});p.once('error',()=>process.exit(125));p.once('exit',(c)=>{s.close();process.exit(c??1)});process.on('SIGTERM',()=>p.kill('SIGTERM'))})`;
 export const openCode: AgentEngine = {
-  async run({ cfg, model, task, workspace, key, cache, signal, upstream, attachmentURLs }) {
+  async run({
+    cfg,
+    model,
+    task,
+    workspace,
+    key,
+    cache,
+    signal,
+    upstream,
+    attachmentURLs,
+    observe,
+  }) {
     return temporary('oc', async (root) => {
       const start = performance.now(),
         cap = join(root, 'cap'),
@@ -280,10 +293,16 @@ export const openCode: AgentEngine = {
         } catch {
           return;
         }
+        if (!e || typeof e !== 'object') return;
+        if (observe) {
+          const event = diagnosticSignal(e);
+          if (event) observe(event);
+        }
         if (e.type === 'retry' && ++retries >= cfg.limits.attempts)
           throw Error('Provider retry limit reached');
         if (e.type === 'error') failure = true;
-        if (e.type === 'text' && typeof e.part?.text === 'string') summary = e.part.text;
+        if (e.type === 'text' && e.part?.type === 'text' && typeof e.part.text === 'string')
+          summary = e.part.text;
         if (e.type === 'step_finish') {
           const p = e.part;
           if (!p?.messageID || completed.has(p.messageID)) return;
@@ -370,11 +389,14 @@ export const openCode: AgentEngine = {
             limit: 8e6,
             signal,
             onLine: parse,
+            discardOutput: true,
           },
         );
         if (failure || !ended || gw.meter.status !== 200)
           throw Error('OpenCode did not finish with a verified provider response');
         if (copies.length) await applyAttachmentCopies(copies, supplied, ad, workspace, cfg);
+        if (/<\/?(?:think|thinking|analysis|reasoning)\b/i.test(summary))
+          summary = 'Result withheld: non-final text.';
         if (riskSecret(summary)) summary = 'Result withheld: possible sensitive output.';
         summary = redact(summary)
           .replace(/<!--|-->/g, '')

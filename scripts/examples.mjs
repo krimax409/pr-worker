@@ -46,6 +46,21 @@ const ex = {
       preview: { root: 'dist', page: '/', viewports: { desktop: [1440, 900], mobile: [390, 844] } },
     },
   },
+  'pnpm-workspace': {
+    config: {
+      version: 1,
+      agent: { profile: 'frontend' },
+      git: { draft: true, auto_merge: false },
+      checks: { lint: true, build: true },
+      preview: { root: 'out', build: ['pnpm', 'run', 'build'], gif: false, page: '/' },
+      security: {
+        only_listed_users: true,
+        allowed_users: ['replace-with-maintainer'],
+        editable_paths: ['pages/**', 'packages/ui/**'],
+      },
+      diagnostics: { enabled: false },
+    },
+  },
   'visual-preview': {
     config: {
       version: 1,

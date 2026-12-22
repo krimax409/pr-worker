@@ -1,3 +1,4 @@
+import { diagnosticEvents } from '../src/diagnostics.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cp, readFile } from 'node:fs/promises';
@@ -13,8 +14,14 @@ for (const protocol of ['openai-compatible', 'responses', 'anthropic'])
     async () =>
       temporary('test', async (ws) => {
         await cp('fixtures/site', ws, { recursive: true });
-        const write = true;
+        const write = true,
+          trace = diagnosticEvents(),
+          effort = protocol === 'openai-compatible' ? 'max' : 'high';
         const api = await mockProvider((body, n) => {
+          if (protocol === 'openai-compatible') {
+            assert.equal(body.reasoning_effort, 'max');
+            assert.deepEqual(body.thinking, { type: 'enabled' });
+          }
           if (write && n === 1)
             return { tool: { name: 'read', args: { path: '/work/index.html' } } };
           if (write && n === 2)
@@ -36,14 +43,14 @@ for (const protocol of ['openai-compatible', 'responses', 'anthropic'])
               ? { reasoning: { effort: 'high' } }
               : protocol === 'anthropic'
                 ? { output_config: { effort: 'high' } }
-                : { reasoning_effort: 'high' };
+                : { reasoning_effort: 'max', thinking: { type: 'enabled' } };
           const cfg = readConfig(
             JSON.stringify({
               provider: { protocol },
               models: {
-                coder: { id: 'demo-fixture', efforts: ['high'], variants: { high: variant } },
+                coder: { id: 'demo-fixture', efforts: [effort], variants: { [effort]: variant } },
               },
-              agent: { effort: 'high' },
+              agent: { effort },
             }),
           );
           const res = await openCode.run({
@@ -63,11 +70,16 @@ for (const protocol of ['openai-compatible', 'responses', 'anthropic'])
               join(process.env.HOME ?? ws, '.cache/pr-worker-engine'),
             signal: new AbortController().signal,
             upstream: api.url,
+            observe: trace.observe,
           });
           assert.equal(res.summary, 'Verified fixture reply.');
+          const metrics = trace.finish('completed');
+          assert.equal(metrics.tools.read, 1);
+          assert.equal(metrics.tools.edit, 1);
+          assert.ok(metrics.completedSteps >= 1);
           assert.equal(res.usage.requests, write ? 3 : 1);
           assert.ok(
-            api.seen.every((a) => a.key && a.effort === 'high'),
+            api.seen.every((a) => a.key && a.effort === effort),
             JSON.stringify(api.seen),
           );
           if (write)

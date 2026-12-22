@@ -89,6 +89,8 @@ outputs:
     description: plan-digest
   draft-digest:
     description: draft-digest
+  diagnostics:
+    description: diagnostics
   checks-digest:
     description: checks-digest
   published-digest:

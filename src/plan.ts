@@ -66,6 +66,7 @@ export type Plan = {
   bot: string;
   publisher?: string;
   demo: boolean;
+  privateRepository?: boolean;
 };
 export type Defaults = { url?: string; model?: string; protocol?: string; language?: string };
 export const help =
@@ -500,6 +501,7 @@ export async function prepare(
       instructions: safeText(instructions),
       bot,
       publisher,
+      privateRepository: e.repository.private === true,
       demo: env.demo ?? false,
     };
   } catch (error) {

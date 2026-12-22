@@ -74,6 +74,16 @@ for (const j of ['work', 'verify', 'review']) {
     if (step.uses?.includes('actions/checkout@'))
       assert.equal(step.with['persist-credentials'], false);
 }
+const diagnosticsStep = cycle.jobs.work.steps.find((s: any) =>
+  s.with?.name?.startsWith('pr-worker-diagnostics-'),
+);
+assert.ok(diagnosticsStep);
+assert.ok(
+  diagnosticsStep.if.includes('github.event.repository.private == true') &&
+    diagnosticsStep.if.includes("steps.work.outputs.diagnostics == 'true'"),
+);
+assert.equal(diagnosticsStep.with.path, '${{ runner.temp }}/pr-worker/diagnostics/metrics.json');
+assert.equal(diagnosticsStep.with['retention-days'], 1);
 assert.equal(cycle.jobs.finish.permissions.contents, 'read'); // final immutable Git refs, never a checkout
 for (const j of ['publish', 'store', 'finish'])
   for (const step of cycle.jobs[j].steps) assert.ok(!step.uses?.includes('actions/checkout@'));

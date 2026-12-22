@@ -82,6 +82,7 @@ await write('action.yml', {
       'run-task',
       'plan-digest',
       'draft-digest',
+      'diagnostics',
       'checks-digest',
       'published-digest',
       'review-digest',
@@ -314,6 +315,17 @@ rjob.work = job(
       'api-key': skey('WORKER_API_KEY'),
       'provider-headers': skey('WORKER_PROVIDER_HEADERS'),
     }),
+    {
+      name: 'Save optional private aggregate diagnostics',
+      if: "always() && github.event.repository.private == true && steps.work.outputs.diagnostics == 'true'",
+      uses: up,
+      with: {
+        name: artifact('diagnostics'),
+        path: rt + 'diagnostics/metrics.json',
+        'retention-days': 1,
+        'if-no-files-found': 'ignore',
+      },
+    },
     upload('artifact', 'draft', artifact('draft')),
   ],
   {

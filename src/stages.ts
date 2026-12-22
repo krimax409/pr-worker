@@ -1,3 +1,4 @@
+import { diagnosticEvents, privateDiagnostics } from './diagnostics.ts';
 import { mkdir, readFile, writeFile, lstat, cp } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
@@ -342,6 +343,11 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
       await temporary('work', async (dir) => {
         const inv = await snapshot(resolve(inputs('checkout') || 'source'), p.source, cfg, dir);
         const fixture = p.demo ? await fixtureRun(p.task, p.request.text) : null;
+        const trace = privateDiagnostics(cfg.diagnostics, p.privateRepository)
+          ? diagnosticEvents()
+          : null;
+        let successful = false;
+        if (trace) await output('diagnostics', 'true');
         try {
           agent = await openCode.run({
             cfg,
@@ -359,6 +365,7 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
             signal,
             upstream: fixture?.url,
             attachmentURLs: p.task.attachments,
+            observe: trace?.observe,
           });
           proposal.changes = await changes(dir, inv, cfg);
           if (!['fix', 'retry'].includes(p.request.action) && proposal.changes.length)
@@ -366,8 +373,20 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
           await validate(proposal, cfg, provenance(p), async (name) =>
             inv.has(name) ? inv.get(name)! : null,
           );
+          successful = true;
         } finally {
           await fixture?.close();
+          if (trace) {
+            const d = join(rt, 'diagnostics');
+            await mkdir(d, { recursive: true, mode: 0o700 });
+            await writeFile(
+              join(d, 'metrics.json'),
+              JSON.stringify(
+                trace.finish(signal.aborted ? 'cancelled' : successful ? 'completed' : 'failed'),
+              ),
+              { mode: 0o600 },
+            );
+          }
         }
       });
     }

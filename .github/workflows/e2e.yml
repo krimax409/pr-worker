@@ -19,5 +19,6 @@ jobs:
           WORKER_RUN_ENGINE: '1'
           WORKER_RUN_REVIEW: '1'
           WORKER_RUN_VISUAL: '1'
+          WORKER_RUN_PNPM: '1'
           WORKER_TEST_CACHE: ${{ runner.temp }}/engine-cache
         run: node --test --test-concurrency=2 integration/*.test.ts
