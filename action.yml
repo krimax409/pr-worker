@@ -1,0 +1,126 @@
+name: PR-Worker
+description: Policy-bound repository maintenance with OpenCode V2, isolated verification, previews and independent review.
+author: PR-Worker contributors
+branding:
+  icon: git-pull-request
+  color: gray-dark
+inputs:
+  stage:
+    required: true
+    description: Isolated stage of the reusable workflow. Optional warm-engine and warm-visual only prime verified public archives on a manual default-branch dispatch.
+  token:
+    required: false
+    description: Stage-scoped GitHub token. Never pass a write token to the work or verify stage.
+  status-token:
+    required: false
+    description: status-token
+  failure-kind:
+    required: false
+    description: failure-kind
+  api-key:
+    required: false
+    description: Coding-provider credential.
+  review-key:
+    required: false
+    description: Independent reviewer credential.
+  bot-login:
+    required: false
+    description: bot-login
+  base-url:
+    required: false
+    description: base-url
+  protocol:
+    required: false
+    description: protocol
+  model-id:
+    required: false
+    description: model-id
+  language:
+    required: false
+    description: language
+  demo-fixture:
+    required: false
+    description: Use a deterministic local provider; explicitly reported as a fixture.
+  plan-digest:
+    required: false
+    description: plan-digest
+  draft-digest:
+    required: false
+    description: draft-digest
+  checks-digest:
+    required: false
+    description: checks-digest
+  published-digest:
+    required: false
+    description: published-digest
+  review-digest:
+    required: false
+    description: review-digest
+  checkout:
+    required: false
+    description: checkout
+  progress:
+    required: false
+    description: progress
+  media-url:
+    required: false
+    description: media-url
+  provider-headers:
+    required: false
+    description: provider-headers
+  storage-digest:
+    required: false
+    description: storage-digest
+  s3-access:
+    required: false
+    description: s3-access
+  s3-secret:
+    required: false
+    description: s3-secret
+  s3-session:
+    required: false
+    description: s3-session
+outputs:
+  failure-kind:
+    description: failure-kind
+  run-task:
+    description: run-task
+  plan-digest:
+    description: plan-digest
+  draft-digest:
+    description: draft-digest
+  checks-digest:
+    description: checks-digest
+  published-digest:
+    description: published-digest
+  review-digest:
+    description: review-digest
+  next-digest:
+    description: next-digest
+  again:
+    description: again
+  source:
+    description: source
+  preview-base:
+    description: preview-base
+  sha:
+    description: sha
+  has-pr:
+    description: has-pr
+  branch:
+    description: branch
+  issue:
+    description: issue
+  media:
+    description: media
+  visual:
+    description: visual
+  review:
+    description: review
+  store:
+    description: store
+  storage-digest:
+    description: storage-digest
+runs:
+  using: node24
+  main: dist/index.cjs

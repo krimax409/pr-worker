@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cp, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { temporary } from '../src/process.ts';
+import { readConfig, selectModel } from '../src/policy.ts';
+import { openCode } from '../src/engine.ts';
+import { mockProvider } from './mock-provider.ts';
+for (const protocol of ['openai-compatible', 'responses', 'anthropic'])
+  test(
+    'real pinned OpenCode and ' + protocol + ' SSE via isolated socket',
+    { skip: !process.env.WORKER_RUN_ENGINE, timeout: 180000 },
+    async () =>
+      temporary('test', async (ws) => {
+        await cp('fixtures/site', ws, { recursive: true });
+        const write = true;
+        const api = await mockProvider((body, n) => {
+          if (write && n === 1)
+            return { tool: { name: 'read', args: { path: '/work/index.html' } } };
+          if (write && n === 2)
+            return {
+              tool: {
+                name: 'edit',
+                args: {
+                  path: '/work/index.html',
+                  oldString: 'Studio North · 2025',
+                  newString: 'Studio North · 2026',
+                },
+              },
+            };
+          return { message: 'Verified fixture reply.' };
+        });
+        try {
+          const variant =
+            protocol === 'responses'
+              ? { reasoning: { effort: 'high' } }
+              : protocol === 'anthropic'
+                ? { output_config: { effort: 'high' } }
+                : { reasoning_effort: 'high' };
+          const cfg = readConfig(
+            JSON.stringify({
+              provider: { protocol },
+              models: {
+                coder: { id: 'demo-fixture', efforts: ['high'], variants: { high: variant } },
+              },
+              agent: { effort: 'high' },
+            }),
+          );
+          const res = await openCode.run({
+            cfg,
+            model: selectModel(cfg),
+            task: {
+              verb: write ? 'fix' : 'ask',
+              context: {},
+              text: 'Update Studio North to 2026',
+              developer: '',
+              instructions: '',
+            },
+            workspace: ws,
+            key: 'fixture-key',
+            cache:
+              process.env.WORKER_TEST_CACHE ??
+              join(process.env.HOME ?? ws, '.cache/pr-worker-engine'),
+            signal: new AbortController().signal,
+            upstream: api.url,
+          });
+          assert.equal(res.summary, 'Verified fixture reply.');
+          assert.equal(res.usage.requests, write ? 3 : 1);
+          assert.ok(
+            api.seen.every((a) => a.key && a.effort === 'high'),
+            JSON.stringify(api.seen),
+          );
+          if (write)
+            assert.match(await readFile(join(ws, 'index.html'), 'utf8'), /Studio North · 2026/);
+        } finally {
+          await api.close();
+        }
+      }),
+  );

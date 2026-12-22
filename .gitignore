@@ -1,0 +1,8 @@
+node_modules/
+.pr-worker-local/
+artifacts/
+coverage/
+*.log
+.env
+.env.*
+!*.example
