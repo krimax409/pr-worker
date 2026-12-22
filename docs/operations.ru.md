@@ -29,7 +29,8 @@
 
 ## Что реально проверено и что нет
 
-
 Раздельно измерялись Node-бандл, контейнер OpenCode, Chromium, кодер видео и PR-Agent, включая издержки среды. Точные значения и методика — в [отчёте](verification.md); полный бандл не нужно путать с отдельным 124-МиБ архивом CLI или образом браузера. GitHub App на реальном чужом репозитории, платный провайдер, физический arm64 и S3 с настоящими ключами не отмечены как протестированные интеграции.
 
 Для разработки: `npm ci --ignore-scripts && npm run check`. Для всего набора с настоящими бинарниками: `WORKER_RUN_ENGINE=1 WORKER_RUN_REVIEW=1 WORKER_RUN_VISUAL=1 node --test --test-concurrency=2 integration/*.test.ts`. Обновляя OpenCode, закрепите версию, checksum каждой архитектуры и проверенный commit самого Action; после этого отдельно выпустите workflow со ссылкой на этот SHA. Стабильный v1 и публикация в Marketplace не заявлены.
+
+[Реальный цикл доработки и ревью](https://github.com/krimax409/pr-worker/actions/runs/51167878010) и [последующая правка того же PR](https://github.com/krimax409/pr-worker/actions/runs/51169235984) подтверждены на настоящем GitHub c локальным проверочным API. [Скриншоты, видео и исходные SHA](media/provenance.md).

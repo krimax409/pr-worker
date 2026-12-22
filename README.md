@@ -4,6 +4,14 @@ Turn an authorized GitHub comment into a **reviewable pull request**. OpenCode r
 
 [Русский](README.ru.md) · [Configuration](docs/configuration.md) · [Security](SECURITY.md) · [Measured results](docs/verification.md) · [Examples](examples)
 
+## See it work
+
+[Footer issue](https://github.com/krimax409/pr-worker/issues/1) → [real GitHub Actions run](https://github.com/krimax409/pr-worker/actions/runs/51167878010) → [the resulting PR](https://github.com/krimax409/pr-worker/pull/3). The reviewer found a draft credit; the coding engine corrected it and the same PR subsequently received a smaller footer after [a new comment](https://github.com/krimax409/pr-worker/pull/3#issuecomment-7967599846). A [second change](https://github.com/krimax409/pr-worker/pull/4) sped up the menu transition. GitHub, OpenCode, PR-Agent and Chromium were real; both models used a deterministic fixture, with no paid inference.
+
+![Field Notes after the reviewed footer change](docs/media/after-desktop.png)
+
+[Before](docs/media/before-desktop.png) · [Mobile after](docs/media/after-mobile.png) · [Review result](docs/media/final-report.png) · [Walkthrough (MP4)](docs/media/scenario.mp4) · [Menu animation (GIF)](docs/media/menu-comparison.gif) · [Capture records](docs/media/provenance.md)
+
 ## Quick start
 
 1. In a **test repository** first, enable Actions and its ability to create pull requests in **Settings → Actions → General → Workflow permissions**. Keep the default token read-only; the workflow grants permissions per job. If using a GitHub App, install it only on intended repositories.

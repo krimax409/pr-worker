@@ -1,0 +1,28 @@
+{
+  "desktop": {
+    "viewport": [
+      1200,
+      800
+    ],
+    "different_pixels": 1449,
+    "inclusive_bounds": [
+      133,
+      608,
+      311,
+      620
+    ]
+  },
+  "mobile": {
+    "viewport": [
+      390,
+      844
+    ],
+    "different_pixels": 1449,
+    "inclusive_bounds": [
+      33,
+      532,
+      211,
+      544
+    ]
+  }
+}

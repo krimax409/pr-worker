@@ -1,0 +1,74 @@
+{
+  "method": "Fresh real integration tests; warm images and local fixture provider. Only this benchmark’s tagged cgroups sampled every ~80–200 ms via Docker. Peaks include runtime and page cache; CPU and FFmpeg peaks are sampled lower bounds. No hosted model GPU is available.",
+  "results": {
+    "OpenCode": {
+      "wallMs": 5455,
+      "sampledContainers": [
+        {
+          "image": "node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202",
+          "memoryPeakBytes": 310468608,
+          "cpuUsec": 1166017
+        },
+        {
+          "image": "node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202",
+          "memoryPeakBytes": 316264448,
+          "cpuUsec": 1034384
+        },
+        {
+          "image": "node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202",
+          "memoryPeakBytes": 308625408,
+          "cpuUsec": 1100195
+        }
+      ],
+      "ffmpegPeakRssBytes": null
+    },
+    "Browser": {
+      "wallMs": 9357,
+      "sampledContainers": [
+        {
+          "image": "mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199",
+          "memoryPeakBytes": 268042240,
+          "cpuUsec": 741382
+        },
+        {
+          "image": "node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202",
+          "memoryPeakBytes": 85983232,
+          "cpuUsec": 280555
+        },
+        {
+          "image": "node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202",
+          "memoryPeakBytes": 173498368,
+          "cpuUsec": 248225
+        },
+        {
+          "image": "mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199",
+          "memoryPeakBytes": 260329472,
+          "cpuUsec": 737200
+        },
+        {
+          "image": "node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202",
+          "memoryPeakBytes": 86212608,
+          "cpuUsec": 326262
+        },
+        {
+          "image": "node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202",
+          "memoryPeakBytes": 179408896,
+          "cpuUsec": 395013
+        }
+      ],
+      "ffmpegPeakRssBytes": null
+    },
+    "PR-Agent": {
+      "wallMs": 3191,
+      "sampledContainers": [
+        {
+          "image": "pragent/pr-agent@sha256:efc0620032694a336ab3d66720fed59507f5098c0a403244e200b1d976538007",
+          "memoryPeakBytes": 319320064,
+          "cpuUsec": 2751729
+        }
+      ],
+      "ffmpegPeakRssBytes": null
+    }
+  },
+  "leftoverContainers": 0
+}

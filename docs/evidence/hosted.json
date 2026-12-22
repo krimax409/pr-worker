@@ -1,0 +1,90 @@
+{
+  "source": "151c113c5a735c19fc5109faacfd712c39eab498",
+  "runtime": "4937224bac83d13ebd5013b3e4bebccc4e3b2eec",
+  "workflow": "041858ac6c18e162520e842ba966400f7ddf3424",
+  "site": {
+    "issue": 1,
+    "issue_url": "https://github.com/krimax409/pr-worker/issues/1",
+    "report": "https://github.com/krimax409/pr-worker/issues/1#issuecomment-7967404828",
+    "pr": 3,
+    "pr_url": "https://github.com/krimax409/pr-worker/pull/3",
+    "commits": [
+      "e1060c1271663ef41805f7f2dc013229e8c77546",
+      "aba0f6058317aa15cc7270002cb45d479920d1bc",
+      "34e7adbd27c8a8def20d0de70cf1dd441ce10ee7"
+    ],
+    "branch": "pr-worker/issue-1",
+    "head": "34e7adbd27c8a8def20d0de70cf1dd441ce10ee7",
+    "base": "151c113c5a735c19fc5109faacfd712c39eab498"
+  },
+  "motion": {
+    "issue": 2,
+    "issue_url": "https://github.com/krimax409/pr-worker/issues/2",
+    "report": "https://github.com/krimax409/pr-worker/issues/2#issuecomment-7967411199",
+    "pr": 4,
+    "pr_url": "https://github.com/krimax409/pr-worker/pull/4",
+    "commits": [
+      "c4b8ba1d6e958399730b0564068f46a76fac2f58"
+    ],
+    "branch": "pr-worker/issue-2",
+    "head": "c4b8ba1d6e958399730b0564068f46a76fac2f58",
+    "base": "151c113c5a735c19fc5109faacfd712c39eab498"
+  },
+  "runs": [
+    {
+      "id": 51167847770,
+      "url": "https://github.com/krimax409/pr-worker/actions/runs/51167847770",
+      "conclusion": "success",
+      "start": "2026-12-22T20:56:50Z",
+      "finish": "2026-12-22T20:57:21Z",
+      "passed_jobs": 3,
+      "conditional_skips": 0
+    },
+    {
+      "id": 51167854695,
+      "url": "https://github.com/krimax409/pr-worker/actions/runs/51167854695",
+      "conclusion": "success",
+      "start": "2026-12-22T20:56:52Z",
+      "finish": "2026-12-22T20:59:00Z",
+      "passed_jobs": 1,
+      "conditional_skips": 0
+    },
+    {
+      "id": 51167860390,
+      "url": "https://github.com/krimax409/pr-worker/actions/runs/51167860390",
+      "conclusion": "success",
+      "start": "2026-12-22T20:56:54Z",
+      "finish": "2026-12-22T20:57:08Z",
+      "passed_jobs": 1,
+      "conditional_skips": 4
+    },
+    {
+      "id": 51167878010,
+      "url": "https://github.com/krimax409/pr-worker/actions/runs/51167878010",
+      "conclusion": "success",
+      "start": "2026-12-22T20:57:00Z",
+      "finish": "2026-12-22T21:03:03Z",
+      "passed_jobs": 16,
+      "conditional_skips": 7
+    },
+    {
+      "id": 51167912417,
+      "url": "https://github.com/krimax409/pr-worker/actions/runs/51167912417",
+      "conclusion": "success",
+      "start": "2026-12-22T20:57:11Z",
+      "finish": "2026-12-22T21:00:55Z",
+      "passed_jobs": 9,
+      "conditional_skips": 5
+    },
+    {
+      "id": 51169235984,
+      "url": "https://github.com/krimax409/pr-worker/actions/runs/51169235984",
+      "conclusion": "success",
+      "start": "2026-12-22T21:03:26Z",
+      "finish": "2026-12-22T21:06:32Z",
+      "passed_jobs": 9,
+      "conditional_skips": 5
+    }
+  ],
+  "provider": "local deterministic fixture with actual OpenCode, PR-Agent, GitHub and browser; no commercial API"
+}
