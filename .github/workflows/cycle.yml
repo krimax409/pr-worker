@@ -70,7 +70,7 @@ jobs:
           name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
           path: ${{ runner.temp }}/pr-worker/plan
       - id: status
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -92,7 +92,7 @@ jobs:
           name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
           path: ${{ runner.temp }}/pr-worker/plan
       - id: runner_policy
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -111,7 +111,7 @@ jobs:
           path: ~/.cache/pr-worker-engine/opencode-2.6.7-*.tar.gz
           key: pr-worker-opencode-v2.6.7-${{ runner.arch }}-official-archive-v2
       - id: work
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -155,7 +155,7 @@ jobs:
           name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
           path: ${{ runner.temp }}/pr-worker/plan
       - id: status
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -180,7 +180,7 @@ jobs:
           name: pr-worker-draft-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
           path: ${{ runner.temp }}/pr-worker/draft
       - id: runner_policy
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -211,7 +211,7 @@ jobs:
             ~/.cache/pr-worker-preview/ffmpeg-n9.1-55-g7b14643730-*-gpl-9.1.tar.xz
           key: pr-worker-preview-pw-1.66.1-ffmpeg-9.1-v2-${{ runner.arch }}
       - id: verify
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -245,6 +245,7 @@ jobs:
       store: ${{ steps.verify.outputs.store }}
       failure-kind: ${{ steps.verify.outputs.failure-kind }}
       media-url: ${{ steps.media.outputs.artifact-url }}
+      native-preview: ${{ steps.verify.outputs.native-preview }}
   store:
     name: Optional private preview storage
     runs-on: ubuntu-24.04
@@ -268,7 +269,7 @@ jobs:
           name: pr-worker-preview-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
           path: ${{ runner.temp }}/pr-worker/media
       - id: store
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -324,7 +325,7 @@ jobs:
           permission-pull-requests: write
           permission-issues: write
       - id: publish
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -365,7 +366,7 @@ jobs:
           name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
           path: ${{ runner.temp }}/pr-worker/plan
       - id: status
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -400,7 +401,7 @@ jobs:
           name: pr-worker-published-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
           path: ${{ runner.temp }}/pr-worker/published
       - id: review
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -473,8 +474,15 @@ jobs:
           name: pr-worker-storage-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
           path: ${{ runner.temp }}/pr-worker/storage
         if: needs.store.outputs.storage-digest != ''
+      - name: Fetch optional validated preview archive
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: pr-worker-preview-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
+          path: ${{ runner.temp }}/pr-worker/media
+        if: needs.verify.outputs.native-preview == 'true' && needs.verify.outputs.media-url != '' && needs.publish.outputs.has-pr == 'true'
+        continue-on-error: true
       - id: report
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:
@@ -507,7 +515,7 @@ jobs:
           name: pr-worker-plan-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.round }}
           path: ${{ runner.temp }}/pr-worker/plan
       - id: report
-        uses: krimax409/pr-worker@7c618629a38c32c2101c596b8f95e8c21ab439f0
+        uses: krimax409/pr-worker@3a6dbf86bd48c3ff25ef2080eedad4df10121900
         env:
           WORKER_RUNNER_CLASS: ${{ runner.environment }}
         with:

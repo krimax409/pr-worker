@@ -86,6 +86,22 @@ assert.ok(
 assert.equal(diagnosticsStep.with.path, '${{ runner.temp }}/pr-worker/diagnostics/metrics.json');
 assert.equal(diagnosticsStep.with['retention-days'], 1);
 assert.equal(cycle.jobs.finish.permissions.contents, 'read'); // final immutable Git refs, never a checkout
+const nativeDownload = cycle.jobs.finish.steps.find(
+  (s: any) => s.name === 'Fetch optional validated preview archive',
+);
+assert.ok(nativeDownload?.uses.startsWith('actions/download-artifact@'));
+assert.equal(nativeDownload['continue-on-error'], true);
+assert.ok(
+  nativeDownload.if.includes("needs.verify.outputs.native-preview == 'true'") &&
+    nativeDownload.if.includes("needs.publish.outputs.has-pr == 'true'"),
+);
+assert.equal(nativeDownload.with.path, '${{ runner.temp }}/pr-worker/media');
+assert.equal(
+  cycle.jobs.verify.outputs['native-preview'],
+  '${{ steps.verify.outputs.native-preview }}',
+);
+assert.equal(cycle.jobs.finish.permissions['pull-requests'], 'write');
+assert.ok(!JSON.stringify(cycle.jobs.finish).includes('WORKER_API_KEY'));
 for (const j of ['publish', 'store', 'finish'])
   for (const step of cycle.jobs[j].steps) assert.ok(!step.uses?.includes('actions/checkout@'));
 const dirs = await readdir('examples');
