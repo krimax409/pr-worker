@@ -34,6 +34,7 @@ export type Plan = {
   issue: number;
   origin: number;
   startedAt?: number;
+  requestedAt?: number;
   preparedMs?: number;
   deadline?: number;
   baseSha?: string;
@@ -155,6 +156,12 @@ export async function prepare(
     postedID: number | undefined,
     carry = '';
   const startedAt = Date.now();
+  const commentAt = typeof c.created_at === 'string' ? Date.parse(c.created_at) : NaN;
+  // Original human command timestamp measures queue time without changing the execution deadline.
+  const requestedAt =
+    env.attempt === '1' && Number.isFinite(commentAt) && commentAt > 0 && commentAt <= startedAt
+      ? commentAt
+      : undefined;
   try {
     if (env.selfHosted && !cfg.selfHosted)
       throw Error('Only ephemeral, explicitly opted-in self-hosted runners are supported');
@@ -485,6 +492,7 @@ export async function prepare(
       baseSha,
       recover,
       startedAt,
+      requestedAt,
       preparedMs: Date.now() - startedAt,
       deadline: startedAt + cfg.limits.minutes * 60000,
       actor: login,

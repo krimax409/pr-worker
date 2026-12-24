@@ -88,7 +88,7 @@ test('trusted finish writes native preview only for matching plan, passes SHA an
         return {
           id: 50,
           user: { type: 'Bot', login: p.bot },
-          body: status(1, 15, '7', 'active', 'Busy'),
+          body: status(p.issue, p.event, p.run, 'active', 'Busy'),
         };
       if (path === '')
         return {
@@ -106,17 +106,28 @@ test('trusted finish writes native preview only for matching plan, passes SHA an
       }
       throw Error(path);
     };
-    gh.matchingComment = async (_issue, match) => {
-      const prior = {
-        id: 42,
-        user: { type: 'Bot', login: p.bot },
-        body: '<!-- pr-worker:pr-report -->',
-      };
-      return match(prior) ? prior : null;
+    const legacy = {
+      id: 42,
+      user: { type: 'Bot', login: p.bot },
+      body: '<!-- pr-worker:pr-report -->\nHistorical legacy report',
+    };
+    const reports = [legacy];
+    gh.matchingComment = async (_issue, match) => reports.find(match) ?? null;
+    gh.createComment = async (_issue, body) => {
+      const c = { id: 43 + reports.length, user: { type: 'Bot', login: p.bot }, body };
+      reports.push(c);
+      prReport = body;
+      return { id: c.id };
     };
     gh.editComment = async (id, body) => {
       if (id === 50) report = body;
-      else if (id === 42) prReport = body;
+      else {
+        const c = reports.find((c) => c.id === id);
+        assert.ok(c);
+        assert.notEqual(c.id, 42);
+        c.body = body;
+        prReport = body;
+      }
       return { id };
     };
     Object.assign(process.env, {
@@ -146,12 +157,16 @@ test('trusted finish writes native preview only for matching plan, passes SHA an
     assert.match(prReport, /https:\/\/github\.com\/fixture\/site\/pull\/2\/artifacts\/1/);
     assert.match(prReport, /artifacts\/123/);
     assert.doesNotMatch(report, /Checks were not run/);
+    assert.equal(reports.length, 2);
+    assert.equal(legacy.body, '<!-- pr-worker:pr-report -->\nHistorical legacy report');
+    assert.match(prReport, /<!-- pr-worker:pr-report;run=7;attempt=1;event=15 -->/);
     mode = 'unsupported';
     await runStage('finish', new AbortController().signal, resolve('assets'), () => gh);
     assert.equal(native, 2);
     assert.match(report, /Native PR preview unavailable/);
     assert.match(report, /artifacts\/123/);
     assert.match(report, /Build: passed/);
+    assert.equal(reports.length, 2, 'Same run and attempt should update only its own report.');
     process.env['INPUT_MEDIA-URL'] = 'https://github.com/foreign/site/actions/runs/7/artifacts/123';
     await runStage('finish', new AbortController().signal, resolve('assets'), () => gh);
     assert.equal(native, 2);
@@ -248,6 +263,64 @@ test('trusted finish writes native preview only for matching plan, passes SHA an
     assert.doesNotMatch(prReport, /!\[/);
     assert.match(prReport, /Inline images unavailable/);
     assert.match(prReport, /artifacts\/123/);
+    // A real paid report must survive a later free preview. The previous report count stays intact.
+    p.config = 'models: {coder: {id: fixture, efforts: [none]}}';
+    p.run = '8';
+    p.event = 16;
+    p.request.action = 'fix';
+    process.env.GITHUB_RUN_ID = p.run;
+    process.env['INPUT_PLAN-DIGEST'] = await save(rt + '/plan', 'plan', p);
+    process.env['INPUT_MEDIA-URL'] = '';
+    const paidUsage = {
+      requests: 5,
+      retries: 0,
+      input: 2400,
+      output: 350,
+      reasoning: 120,
+      cacheRead: 6400,
+      cacheWrite: 30,
+      total: null,
+      cost: 0.00234,
+      costKind: 'reported',
+      usageCoverage: 'complete',
+      wallMs: 35500,
+      reserved: 0.04567,
+      cacheHit: false,
+    };
+    process.env['INPUT_PUBLISHED-DIGEST'] = await save(rt + '/published', 'published', {
+      ...pub,
+      agent: paidUsage,
+    });
+    await runStage('finish', new AbortController().signal, resolve('assets'), () => gh);
+    assert.equal(reports.length, 3);
+    const paidReport = reports.at(-1)!;
+    const paidBody = paidReport.body;
+    assert.match(paidBody, /\$0\.00234/);
+    assert.match(paidBody, /\$0\.04567/);
+    p.run = '9';
+    p.event = 17;
+    p.request.action = 'preview';
+    process.env.GITHUB_RUN_ID = p.run;
+    process.env['INPUT_PLAN-DIGEST'] = await save(rt + '/plan', 'plan', p);
+    process.env['INPUT_PUBLISHED-DIGEST'] = await save(rt + '/published', 'published', {
+      ...pub,
+      agent: null,
+      changed: 0,
+    });
+    await runStage('finish', new AbortController().signal, resolve('assets'), () => gh);
+    assert.equal(reports.length, 4);
+    assert.equal(paidReport.body, paidBody);
+    assert.match(reports.at(-1)!.body, /\$0\.00 \(no model requests\)/);
+    assert.doesNotMatch(reports.at(-1)!.body, /0\.00234/);
+    // Standalone PR-initiated work also gets a separate historical report, not only a mutable status.
+    p.run = '10';
+    p.event = 18;
+    p.issue = pub.pr;
+    process.env.GITHUB_RUN_ID = p.run;
+    process.env['INPUT_PLAN-DIGEST'] = await save(rt + '/plan', 'plan', p);
+    await runStage('finish', new AbortController().signal, resolve('assets'), () => gh);
+    assert.equal(reports.length, 5);
+    assert.match(reports.at(-1)!.body, /run=10;attempt=1;event=18/);
     delete process.env.GITHUB_OUTPUT;
     delete process.env['INPUT_INLINE-SHA'];
   }));

@@ -25,6 +25,14 @@ import type { Verification } from './verify.ts';
 import { manifest, storeMedia, storeConfig } from './media.ts';
 import { publishNativePreview } from './pr-artifacts.ts';
 import { inlineMarkdown, publishInlineMedia } from './inline-preview.ts';
+import {
+  runMetrics,
+  prReportMarker,
+  previewDuration,
+  reviewEstimate,
+  humanTime,
+} from './run-metrics.ts';
+import type { PriorPassMetrics } from './run-metrics.ts';
 import { prReview } from './review.ts';
 import type { Review } from './review.ts';
 import { mockProvider } from '../integration/mock-provider.ts';
@@ -36,14 +44,7 @@ type Cycle = {
   // Generated only in the independently authenticated review job, then digest-bound
   // to the next plan. Not inferred from comments, model output or presentation text.
   unresolved?: Pick<Review, 'baseSha' | 'headSha' | 'findings' | 'actionable'>;
-  previous: {
-    usage: AgentResult['usage'] | null;
-    review: number;
-    reviewMs?: number;
-    reviewTokens?: number;
-    reviewCost?: number | null;
-    sha: string;
-  }[];
+  previous: PriorPassMetrics[];
 };
 type TaskPlan = Plan & { cycle?: Cycle };
 type Draft = { proposal: Proposal; agent: AgentResult | null };
@@ -585,7 +586,17 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
           labels[phase][cfg.language === 'ru' ? 1 : 0] +
           ' · [Actions](' +
           runLink(p) +
-          ')',
+          ')' +
+          (stage === 'fail'
+            ? '\n\n' +
+              (p.request.action === 'preview'
+                ? cfg.language === 'ru'
+                  ? 'Превью без модели: запросов к моделям нет.'
+                  : 'Preview only: no model requests.'
+                : cfg.language === 'ru'
+                  ? 'Расход API для незавершённого запуска не подтверждён; проверяйте у провайдера.'
+                  : 'Model cost for an incomplete run is unknown; check the provider.')
+            : ''),
       ) + (pending ? pendingText(pending) : ''),
     );
     if ((await reflectStop(gh, p)) && stage === 'progress')
@@ -991,14 +1002,10 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
               review: result.requests,
               reviewMs: result.ms,
               reviewTokens: result.usage?.total,
-              reviewCost:
-                result.usage &&
-                cfg.review.inputPrice !== undefined &&
-                cfg.review.outputPrice !== undefined
-                  ? (result.usage.input * cfg.review.inputPrice +
-                      result.usage.output * cfg.review.outputPrice) /
-                    1e6
-                  : null,
+              reviewUsage: result.usage,
+              reviewCost: reviewEstimate(result, cfg.review),
+              verifyMs: published.checks.ms,
+              previewMs: previewDuration(published.checks),
               sha: published.sha,
             },
           ],
@@ -1034,7 +1041,7 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
     }
     const nativeURL = validMediaURL(p, inputs('media-url')) ? inputs('media-url') : '';
     mediaDelivery(published.checks, nativeURL);
-    let final = report(p, published, review, nativeURL);
+    let extra = '';
     if (cfg.preview.prArtifact && published.pr && nativeURL) {
       const native = await publishNativePreview(
         gh,
@@ -1054,7 +1061,7 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
         previewGuard(gh),
       );
       if (native.status === 'published')
-        final +=
+        extra +=
           '\n\n' +
           (cfg.language === 'ru' ? '**Визуальное сравнение:** ' : '**Visual comparison:** ') +
           '[PR-Worker visual preview](https://github.com/' +
@@ -1065,7 +1072,7 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
           native.number +
           ') · GitHub Pull Request Artifacts (Feature preview).';
       else if (native.status === 'unavailable')
-        final +=
+        extra +=
           '\n\n' +
           (cfg.language === 'ru'
             ? 'Встроенное превью PR недоступно; используйте архив Actions.'
@@ -1089,12 +1096,11 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
         }
       }
       if (!inlineBlock)
-        final +=
+        extra +=
           '\n\n' +
           (cfg.language === 'ru'
             ? 'Встроенные изображения недоступны; используйте архив/визуальный отчёт PR.'
             : 'Inline images unavailable; use the archive or native PR report.');
-      else if (published.pr === p.issue) final += '\n\n' + inlineBlock;
     }
     if (inputs('storage-digest')) {
       const stored = await load<{ status: string; links: string[] }>(
@@ -1102,9 +1108,9 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
         'storage',
         inputs('storage-digest'),
       );
-      final += '\n\nS3: ' + stored.status;
+      extra += '\n\nS3: ' + stored.status;
       for (const [i, l] of stored.links.slice(0, 12).entries())
-        final +=
+        extra +=
           '\n- [' +
           (cfg.language === 'ru' ? 'Приватное превью ' : 'Private preview ') +
           (i + 1) +
@@ -1113,38 +1119,36 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
           ')';
     }
     if (cfg.preview.link)
-      final +=
+      extra +=
         '\n\n[' +
         (cfg.language === 'ru' ? 'Тестовая версия' : 'Configured preview deployment') +
         '](' +
         cfg.preview.link +
         ')';
-    if ((cfg.preview.prArtifact || cfg.preview.inlineImages) && published.pr && nativeURL) {
-      const current = readMarker(
-        await gh.request('/issues/comments/' + p.statusID),
-        p.issue,
-        p.bot,
-      );
-      if (
-        current?.run !== p.run ||
-        current.event !== p.event ||
-        current.state !== 'active' ||
-        (await reflectStop(gh, p))
-      )
-        throw Error('Superseded run');
-    }
-    await gh.editComment(p.statusID, status(p.issue, p.event, p.run, 'done', final));
-    if (await reflectStop(gh, p)) return;
-    if (published.pr && published.pr !== p.issue) {
+    const current = readMarker(await gh.request('/issues/comments/' + p.statusID), p.issue, p.bot);
+    if (
+      current?.run !== p.run ||
+      current.event !== p.event ||
+      current.state !== 'active' ||
+      (await reflectStop(gh, p))
+    )
+      throw Error('Superseded run');
+    // One authenticated final comment per run/attempt, even if the status comment is already on the PR.
+    // The mutable coordination status can be reused; never overwrite another run's evidence (or a legacy PR report).
+    const final = report(p, published, review, nativeURL) + extra;
+    if (published.pr) {
+      const marker = prReportMarker(p.run, p.attempt, p.event);
       const prior = await gh.matchingComment(
         published.pr,
-        (x) => botOwner(x, p.bot) && String(x.body).startsWith('<!-- pr-worker:pr-report -->'),
+        (x) => botOwner(x, p.bot) && String(x.body).startsWith(marker + '\n'),
       );
-      const body =
-        '<!-- pr-worker:pr-report -->\n' + final + (inlineBlock ? '\n\n' + inlineBlock : '');
+      const body = marker + '\n' + final + (inlineBlock ? '\n\n' + inlineBlock : '');
       if (prior) await gh.editComment(prior.id, body);
       else await gh.createComment(published.pr, body);
     }
+    if (await reflectStop(gh, p)) return;
+    await gh.editComment(p.statusID, status(p.issue, p.event, p.run, 'done', final));
+    await reflectStop(gh, p);
     return;
   }
   throw Error('Unknown stage');
@@ -1192,7 +1196,10 @@ function prBody(p: Plan, v: Verification, changes: Change[]) {
   ].join('\n');
 }
 export function report(p: Plan, r: Publish, review: Review, mediaURL: string) {
-  const ru = cfgOf(p).language === 'ru';
+  const cfg = cfgOf(p);
+  const ru = cfg.language === 'ru';
+  const selected = selectModel(cfg, p.request.model, p.request.effort);
+  const prior = (p as TaskPlan).cycle;
   const L = (en: string, ruText: string) => (ru ? ruText : en);
   const local = (value: string) =>
     !ru
@@ -1240,9 +1247,28 @@ export function report(p: Plan, r: Publish, review: Review, mediaURL: string) {
     r.changed
       ? L('Changed files: ', 'Изменено файлов: ') + r.changed
       : L('No new changes or commit.', 'Новых изменений и коммита нет.'),
+    runMetrics({
+      ru,
+      demo: p.demo,
+      action: p.request.action,
+      run: p.run,
+      attempt: p.attempt,
+      requestedAt: p.requestedAt,
+      startedAt: p.startedAt,
+      now: Date.now(),
+      model: selected.id,
+      effort: selected.effort,
+      current: r.agent,
+      checks: r.checks,
+      review,
+      previous: prior?.previous ?? [],
+      previousReviewReserved: prior?.reviewReserved,
+      reviewerPrices: cfg.review,
+    }),
     '**' + L('Verification', 'Проверка') + '**',
     ...r.checks.checks.map(
-      (c) => '- ' + display(local(c.name)) + ': ' + local(c.status) + ' (' + c.ms + ' ms)',
+      (c) =>
+        '- ' + display(local(c.name)) + ': ' + local(c.status) + ' (' + humanTime(c.ms, ru) + ')',
     ),
     L('Preview', 'Превью') +
       ': ' +
@@ -1269,109 +1295,10 @@ export function report(p: Plan, r: Publish, review: Review, mediaURL: string) {
           '- ' + f.severity + ' · ' + display(f.path) + ':' + f.line + ' · ' + display(f.message),
       ),
   ];
-  if (r.agent) {
-    const u = r.agent;
-    out.push(
-      '**' + L('Usage', 'Расход') + '**',
-      'OpenCode 2.6.7 · ' +
-        display(selectModel(cfgOf(p), p.request.model, p.request.effort).id) +
-        ' · ' +
-        selectModel(cfgOf(p), p.request.model, p.request.effort).effort +
-        ' · ' +
-        u.requests +
-        L(' requests · ', ' запросов · ') +
-        u.retries +
-        L(' retries · ', ' повторов · ') +
-        u.wallMs +
-        ' ms',
-      L(
-        'Input / output / reasoning / cache read / cache write: ',
-        'Вход / выход / reasoning / кеш чтения / записи: ',
-      ) +
-        [u.input, u.output, u.reasoning, u.cacheRead, u.cacheWrite]
-          .map((n) => n ?? 'n/a')
-          .join(' / '),
-      u.cost !== null
-        ? (u.costKind === 'reported'
-            ? L('Reported model cost: $', 'Стоимость по данным движка: $')
-            : L('Estimated model cost: $', 'Оценка стоимости: $')) + u.cost.toFixed(5)
-        : L('Provider cost unavailable.', 'Провайдер не сообщил стоимость.'),
-    );
-  }
   out.push(
-    'PR-Agent: ' +
-      review.requests +
-      L(' requests · ', ' запросов · ') +
-      review.ms +
-      ' ms' +
-      (review.usage ? ' · ' + review.usage.total + L(' tokens', ' токенов') : ''),
     r.url
       ? '[Pull request](' + r.url + ') · [Actions](' + runLink(p) + ')'
       : '[Actions](' + runLink(p) + ')',
   );
-  const previous = (p as TaskPlan).cycle?.previous ?? [],
-    rounds = previous.length + 1;
-  const u = [...previous.map((x) => x.usage), r.agent].filter(
-    (x): x is AgentResult['usage'] => !!x,
-  );
-  const reviewCfg = cfgOf(p).review,
-    rc =
-      review.usage && reviewCfg.inputPrice !== undefined && reviewCfg.outputPrice !== undefined
-        ? (review.usage.input * reviewCfg.inputPrice +
-            review.usage.output * reviewCfg.outputPrice) /
-          1e6
-        : null;
-  if (u.length || review.requests) {
-    const total = (xs: (number | null | undefined)[]) =>
-      xs.every((x) => typeof x === 'number') ? xs.reduce<number>((a, v) => a + v!, 0) : null;
-    const dc = total(u.map((x) => x.cost)),
-      revc = total([
-        ...previous.map((x) => (x.review ? x.reviewCost : 0)),
-        review.requests ? rc : 0,
-      ]);
-    const show = (n: number | null) => (n === null ? 'n/a' : '$' + n.toFixed(5));
-    out.push(
-      '**' + L('Task totals', 'Итого по задаче') + '**',
-      L('Passes', 'Итераций') +
-        ': ' +
-        rounds +
-        ' · ' +
-        u.reduce((a, x) => a + x.requests, 0) +
-        L(' developer requests · ', ' запросов разработчика · ') +
-        (previous.reduce((a, x) => a + x.review, 0) + review.requests) +
-        L(' reviewer requests', ' запросов ревьюера'),
-      L('Developer tokens / reviewer tokens', 'Токены разработчика / ревьюера') +
-        ': ' +
-        (total(u.map((x) => x.total)) ?? 'n/a') +
-        ' / ' +
-        (total([
-          ...previous.map((x) => (x.review ? x.reviewTokens : 0)),
-          review.requests ? review.usage?.total : 0,
-        ]) ?? 'n/a'),
-      L(
-        'Developer / review (estimate if priced) / combined',
-        'Разработчик / ревью (оценка по тарифу) / всего',
-      ) +
-        ': ' +
-        show(dc) +
-        ' / ' +
-        show(revc) +
-        ' / ' +
-        show(dc !== null && revc !== null ? dc + revc : null),
-    );
-  }
-  if (p.preparedMs !== undefined)
-    out.push(
-      L('Authorization and preparation', 'Авторизация и подготовка') + ': ' + p.preparedMs + ' ms',
-    );
-  if (p.startedAt)
-    out.push(
-      L('Wall time from authorization (includes queues)', 'Время с авторизации (включая очередь)') +
-        ': ' +
-        Math.max(0, Date.now() - p.startedAt) +
-        ' ms',
-    );
-  if (typeof r.checks.preview.ms === 'number')
-    out.push(L('Preview elapsed', 'Время превью') + ': ' + r.checks.preview.ms + ' ms');
   return out.join('\n\n');
 }

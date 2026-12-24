@@ -214,11 +214,45 @@ export type Usage = {
   cacheWrite: number | null;
   cost: number | null;
   costKind: 'reported' | 'estimate' | 'unknown';
+  usageCoverage?: 'complete' | 'partial' | 'missing';
+  knownEngineCost?: number; // Positive reported subtotal when complete cost is not known.
+  inputOutputEstimate?: number; // Incomplete tariff calculation; never the total.
   total: number | null;
   wallMs: number;
   reserved: number;
   cacheHit: boolean;
 };
+export function measuredCost(x: {
+  complete: boolean;
+  measured: boolean;
+  allPositiveEngineCosts: boolean;
+  engineCost: number;
+  input: number;
+  output: number;
+  reasoning: number | null;
+  cacheRead: number | null;
+  cacheWrite: number | null;
+  inputPrice?: number;
+  outputPrice?: number;
+}): Pick<Usage, 'cost' | 'costKind' | 'knownEngineCost' | 'inputOutputEstimate'> {
+  const valid = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  if (x.complete && x.allPositiveEngineCosts && valid(x.engineCost) && x.engineCost > 0)
+    return { cost: x.engineCost, costKind: 'reported' };
+  const io =
+    x.measured && valid(x.inputPrice) && valid(x.outputPrice) && valid(x.input) && valid(x.output)
+      ? (x.input * x.inputPrice + x.output * x.outputPrice) / 1e6
+      : null;
+  // The configurable input/output rates do not describe distinct cache/hidden reasoning
+  // billing. Missing or nonzero such counters make a complete estimate unsafe.
+  if (x.complete && valid(io) && x.reasoning === 0 && x.cacheRead === 0 && x.cacheWrite === 0)
+    return { cost: io, costKind: 'estimate' };
+  return {
+    cost: null,
+    costKind: 'unknown',
+    ...(valid(x.engineCost) && x.engineCost > 0 ? { knownEngineCost: x.engineCost } : {}),
+    ...(valid(io) ? { inputOutputEstimate: io } : {}),
+  };
+}
 export type AgentResult = { summary: string; usage: Usage };
 export interface AgentEngine {
   run(input: {
@@ -274,6 +308,8 @@ export const openCode: AgentEngine = {
         failure = false;
       const completed = new Set<string>();
       let measured = false,
+        measuredRequests = 0,
+        hasCost = true,
         retries = 0;
       let input = 0,
         output = 0,
@@ -286,6 +322,7 @@ export const openCode: AgentEngine = {
         hasRead = true,
         hasWrite = true,
         hasTotal = true;
+      const tokenCount = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >= 0;
       const parse = (line: string) => {
         let e;
         try {
@@ -309,20 +346,22 @@ export const openCode: AgentEngine = {
           completed.add(p.messageID);
           if (p.reason === 'stop' || p.reason === 'end_turn') ended = true;
           const t = p.tokens;
-          if (typeof t?.input === 'number' && typeof t?.output === 'number') {
+          if (tokenCount(t?.input) && tokenCount(t?.output)) {
             measured = true;
-            hasReason &&= typeof t.reasoning === 'number';
-            hasRead &&= typeof t.cache?.read === 'number';
-            hasWrite &&= typeof t.cache?.write === 'number';
-            hasTotal &&= typeof t.total === 'number';
-            total += t.total ?? 0;
+            measuredRequests++;
+            hasCost &&= typeof p.cost === 'number' && Number.isFinite(p.cost) && p.cost > 0;
+            hasReason &&= tokenCount(t.reasoning);
+            hasRead &&= tokenCount(t.cache?.read);
+            hasWrite &&= tokenCount(t.cache?.write);
+            hasTotal &&= tokenCount(t.total);
+            total += tokenCount(t.total) ? t.total : 0;
             cost +=
               typeof p.cost === 'number' && Number.isFinite(p.cost) && p.cost > 0 ? p.cost : 0;
             input += t.input;
             output += t.output;
-            reasoning += t.reasoning ?? 0;
-            cacheRead += t.cache?.read ?? 0;
-            cacheWrite += t.cache?.write ?? 0;
+            reasoning += tokenCount(t.reasoning) ? t.reasoning : 0;
+            cacheRead += tokenCount(t.cache?.read) ? t.cache.read : 0;
+            cacheWrite += tokenCount(t.cache?.write) ? t.cache.write : 0;
           }
         }
       };
@@ -401,6 +440,10 @@ export const openCode: AgentEngine = {
         summary = redact(summary)
           .replace(/<!--|-->/g, '')
           .slice(0, 3000);
+        const complete =
+          measured &&
+          measuredRequests === gw.meter.requests &&
+          completed.size === gw.meter.requests;
         return {
           summary,
           usage: {
@@ -411,19 +454,21 @@ export const openCode: AgentEngine = {
             reasoning: measured && hasReason ? reasoning : null,
             cacheRead: measured && hasRead ? cacheRead : null,
             cacheWrite: measured && hasWrite ? cacheWrite : null,
-            total: measured && hasTotal ? total : null,
-            costKind:
-              cost > 0
-                ? 'reported'
-                : measured && model.inputPrice !== undefined && model.outputPrice !== undefined
-                  ? 'estimate'
-                  : 'unknown',
-            cost:
-              cost > 0
-                ? cost
-                : measured && model.inputPrice !== undefined && model.outputPrice !== undefined
-                  ? (input * model.inputPrice + output * model.outputPrice) / 1e6
-                  : null,
+            total: complete && hasTotal ? total : null,
+            usageCoverage: complete ? 'complete' : measured ? 'partial' : 'missing',
+            ...measuredCost({
+              complete,
+              measured,
+              allPositiveEngineCosts: hasCost,
+              engineCost: cost,
+              input,
+              output,
+              reasoning: measured && hasReason ? reasoning : null,
+              cacheRead: measured && hasRead ? cacheRead : null,
+              cacheWrite: measured && hasWrite ? cacheWrite : null,
+              inputPrice: model.inputPrice,
+              outputPrice: model.outputPrice,
+            }),
             wallMs: Math.round(performance.now() - start),
             reserved: gw.meter.reserved,
             cacheHit,

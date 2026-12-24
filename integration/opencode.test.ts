@@ -78,6 +78,13 @@ for (const protocol of ['openai-compatible', 'responses', 'anthropic'])
           assert.equal(metrics.tools.edit, 1);
           assert.ok(metrics.completedSteps >= 1);
           assert.equal(res.usage.requests, write ? 3 : 1);
+          assert.equal(res.usage.usageCoverage, 'complete');
+          assert.ok((res.usage.input ?? 0) > 0 && (res.usage.output ?? 0) > 0);
+          assert.notEqual(
+            res.usage.costKind,
+            'reported',
+            'Fixture does not report a real positive cost.',
+          );
           assert.ok(
             api.seen.every((a) => a.key && a.effort === effort && a.model === 'demo-fixture'),
             JSON.stringify(api.seen),
