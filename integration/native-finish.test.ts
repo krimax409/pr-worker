@@ -136,6 +136,7 @@ test('trusted finish writes native preview only for matching plan, passes SHA an
     assert.equal(native, 1);
     assert.match(report, /Visual comparison/);
     assert.match(prReport, /Visual comparison/);
+    assert.match(prReport, /https:\/\/github\.com\/fixture\/site\/pull\/2\/artifacts\/1/);
     assert.match(prReport, /artifacts\/123/);
     assert.doesNotMatch(report, /Checks were not run/);
     mode = 'unsupported';

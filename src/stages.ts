@@ -1021,9 +1021,14 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
       if (native.status === 'published')
         final +=
           '\n\n' +
-          (cfg.language === 'ru'
-            ? '**Визуальное сравнение:** откройте вкладку Artifacts в PR, отчёт PR-Worker visual preview (GitHub Feature preview).'
-            : '**Visual comparison:** open the PR Artifacts tab, PR-Worker visual preview report (GitHub Feature preview).');
+          (cfg.language === 'ru' ? '**Визуальное сравнение:** ' : '**Visual comparison:** ') +
+          '[PR-Worker visual preview](https://github.com/' +
+          p.repository +
+          '/pull/' +
+          published.pr +
+          '/artifacts/' +
+          native.number +
+          ') · GitHub Pull Request Artifacts (Feature preview).';
       else if (native.status === 'unavailable')
         final +=
           '\n\n' +
