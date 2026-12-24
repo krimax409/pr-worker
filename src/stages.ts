@@ -23,6 +23,7 @@ import { temporary, checkScratch } from './process.ts';
 import { verify, needsPreview, playwrightArchive } from './verify.ts';
 import type { Verification } from './verify.ts';
 import { manifest, storeMedia, storeConfig } from './media.ts';
+import { publishNativePreview } from './pr-artifacts.ts';
 import { prReview } from './review.ts';
 import type { Review } from './review.ts';
 import { mockProvider } from '../integration/mock-provider.ts';
@@ -135,6 +136,10 @@ function envGH(signal?: AbortSignal, statusToken = false) {
   );
 }
 const runLink = (p: Plan) => 'https://github.com/' + p.repository + '/actions/runs/' + p.run;
+const validMediaURL = (p: Plan, url: string) => {
+  const prefix = runLink(p) + '/artifacts/';
+  return url.startsWith(prefix) && /^\d+$/.test(url.slice(prefix.length));
+};
 async function plan(): Promise<TaskPlan> {
   const p = await load<TaskPlan>(root() + '/plan', 'plan', inputs('plan-digest'));
   if (
@@ -467,6 +472,10 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
       await output('store', String(!!storeConfig(cfg.s3) && !!v.preview.files.length));
       await output('checks-digest', await save(rt + '/checks', 'checks', v));
       await output('media', String(!!v.preview.files.length));
+      await output(
+        'native-preview',
+        String(cfg.preview.prArtifact && !!v.preview.manifest?.length),
+      );
     });
     return;
   }
@@ -716,7 +725,7 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
           },
         );
       await guard(sha);
-      const section = prBody(p, v, summary, items);
+      const section = prBody(p, v, items);
       if (pr) {
         const f = await gh.pr(pr);
         // Existing PR descriptions are human-editable. Never PATCH them after creation:
@@ -965,8 +974,63 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
         review.actionable = [];
       }
     }
-    mediaDelivery(published.checks, inputs('media-url'));
-    let final = report(p, published, review, inputs('media-url'));
+    const nativeURL = validMediaURL(p, inputs('media-url')) ? inputs('media-url') : '';
+    mediaDelivery(published.checks, nativeURL);
+    let final = report(p, published, review, nativeURL);
+    if (cfg.preview.prArtifact && published.pr && nativeURL) {
+      const native = await publishNativePreview(
+        gh,
+        {
+          repository: p.repository,
+          visibility: p.repositoryVisibility,
+          pr: published.pr,
+          branch: p.branch,
+          base: p.base,
+          baseSha: p.baseSha!,
+          beforeSha: p.previewBase ?? p.source,
+          headSha: published.sha,
+        },
+        published.checks.preview,
+        rt + '/media',
+        Object.keys(cfg.preview.viewports),
+        async () => {
+          signal.throwIfAborted();
+          const active = readMarker(
+            await gh.request('/issues/comments/' + p.statusID),
+            p.issue,
+            p.bot,
+          );
+          if (
+            active?.run !== p.run ||
+            active.event !== p.event ||
+            active.state !== 'active' ||
+            (await stopObserved(gh, p))
+          )
+            throw Error('Superseded preview');
+          const trusted = await gh.head(await gh.defaultBranch());
+          if (
+            !trusted ||
+            (trusted !== p.trusted &&
+              ((await gh.contents('.pr-worker/config.yml', trusted, 65536))?.toString('utf8') ??
+                '') !== p.config) ||
+            !allowed(cfg, p.actor, await gh.permission(p.actor), p.request.action)
+          )
+            throw Error('Native preview authorization changed');
+        },
+      );
+      if (native.status === 'published')
+        final +=
+          '\n\n' +
+          (cfg.language === 'ru'
+            ? '**Визуальное сравнение:** откройте вкладку Artifacts в PR, отчёт PR-Worker visual preview (GitHub Feature preview).'
+            : '**Visual comparison:** open the PR Artifacts tab, PR-Worker visual preview report (GitHub Feature preview).');
+      else if (native.status === 'unavailable')
+        final +=
+          '\n\n' +
+          (cfg.language === 'ru'
+            ? 'Встроенное превью PR недоступно; используйте архив Actions.'
+            : 'Native PR preview unavailable; use the Actions archive.');
+    }
     if (inputs('storage-digest')) {
       const stored = await load<{ status: string; links: string[] }>(
         rt + '/storage',
@@ -990,6 +1054,20 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
         '](' +
         cfg.preview.link +
         ')';
+    if (cfg.preview.prArtifact && published.pr && nativeURL) {
+      const current = readMarker(
+        await gh.request('/issues/comments/' + p.statusID),
+        p.issue,
+        p.bot,
+      );
+      if (
+        current?.run !== p.run ||
+        current.event !== p.event ||
+        current.state !== 'active' ||
+        (await reflectStop(gh, p))
+      )
+        throw Error('Superseded run');
+    }
     await gh.editComment(p.statusID, status(p.issue, p.event, p.run, 'done', final));
     if (await reflectStop(gh, p)) return;
     if (published.pr && published.pr !== p.issue) {
@@ -1035,10 +1113,9 @@ export function taskSignal(p: Pick<Plan, 'deadline'>, source: AbortSignal, now =
     throw Error('Task deadline expired; no further work authorized');
   return AbortSignal.any([source, AbortSignal.timeout(Math.min(remaining, 45 * 60000))]);
 }
-function prBody(p: Plan, v: Verification, summary: string, changes: Change[]) {
+function prBody(p: Plan, v: Verification, changes: Change[]) {
   return [
     (cfgOf(p).language === 'ru' ? 'Исходная задача #' : 'Requested in #') + p.origin + '.',
-    display(summary),
     cfgOf(p).language === 'ru' ? '**Изменения**' : '**Changes**',
     ...changes.map((c) => '- ' + display(c.path)),
     cfgOf(p).language === 'ru' ? '**Проверки**' : '**Verification**',
@@ -1090,7 +1167,10 @@ export function report(p: Plan, r: Publish, review: Review, mediaURL: string) {
             'тестовый провайдер, без платных вызовов',
           )
         : ''),
-    display(r.summary) || L('Operation finished.', 'Операция завершена.'),
+    // A code author's free-text response is not a trusted verification/publication status.
+    ...(['ask', 'plan'].includes(p.request.action)
+      ? [display(r.summary) || L('Operation finished.', 'Операция завершена.')]
+      : []),
     r.changed
       ? L('Changed files: ', 'Изменено файлов: ') + r.changed
       : L('No new changes or commit.', 'Новых изменений и коммита нет.'),
@@ -1102,10 +1182,7 @@ export function report(p: Plan, r: Publish, review: Review, mediaURL: string) {
       ': ' +
       local(r.checks.preview.status) +
       (r.checks.preview.reason ? ' · ' + display(local(r.checks.preview.reason)) : '') +
-      (mediaURL &&
-      /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+\/artifacts\/\d+$/.test(mediaURL)
-        ? L(' · [Artifacts](', ' · [Артефакты](') + mediaURL + ')'
-        : ''),
+      (validMediaURL(p, mediaURL) ? L(' · [Artifacts](', ' · [Артефакты](') + mediaURL + ')' : ''),
     L('Independent review', 'Независимое ревью') +
       ': ' +
       local(review.status) +

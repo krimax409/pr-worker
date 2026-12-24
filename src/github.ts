@@ -36,7 +36,13 @@ export class GitHub {
     this.token = token;
     this.endpoint = endpoint;
   }
-  async request<T = J>(path: string, method = 'GET', body?: unknown, code?: number): Promise<T> {
+  async request<T = J>(
+    path: string,
+    method = 'GET',
+    body?: unknown,
+    code?: number,
+    apiVersion: '2022-11-28' | '2026-03-10' = '2022-11-28',
+  ): Promise<T> {
     const url =
       path === '/graphql'
         ? this.endpoint + '/graphql'
@@ -49,7 +55,7 @@ export class GitHub {
           authorization: 'Bearer ' + this.token,
           accept: 'application/vnd.github+json',
           'user-agent': 'pr-worker',
-          'x-github-api-version': '2022-11-28',
+          'x-github-api-version': apiVersion,
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
