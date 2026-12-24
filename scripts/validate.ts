@@ -86,6 +86,27 @@ assert.ok(
 assert.equal(diagnosticsStep.with.path, '${{ runner.temp }}/pr-worker/diagnostics/metrics.json');
 assert.equal(diagnosticsStep.with['retention-days'], 1);
 assert.equal(cycle.jobs.finish.permissions.contents, 'read'); // final immutable Git refs, never a checkout
+const inline = cycle.jobs.inline_media;
+assert.deepEqual(inline.permissions, {
+  contents: 'write',
+  issues: 'read',
+  'pull-requests': 'read',
+});
+assert.equal(inline['continue-on-error'], true);
+assert.ok(
+  inline.if.includes("needs.review.outputs.again != 'true'") &&
+    inline.if.includes("needs.verify.outputs.inline-preview == 'true'"),
+);
+assert.ok(
+  !JSON.stringify(inline).includes('secrets.') &&
+    !inline.steps.some((step: any) => step.run || step.uses.includes('actions/checkout')),
+);
+assert.equal(inline.steps.find((s: any) => s.id === 'inline').with.token, '${{ github.token }}');
+assert.ok(cycle.jobs.finish.needs.includes('inline_media'));
+assert.equal(
+  cycle.jobs.verify.outputs['inline-preview'],
+  '${{ steps.verify.outputs.inline-preview }}',
+);
 const nativeDownload = cycle.jobs.finish.steps.find(
   (s: any) => s.name === 'Fetch optional validated preview archive',
 );

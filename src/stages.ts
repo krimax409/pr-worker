@@ -24,6 +24,7 @@ import { verify, needsPreview, playwrightArchive } from './verify.ts';
 import type { Verification } from './verify.ts';
 import { manifest, storeMedia, storeConfig } from './media.ts';
 import { publishNativePreview } from './pr-artifacts.ts';
+import { inlineMarkdown, publishInlineMedia } from './inline-preview.ts';
 import { prReview } from './review.ts';
 import type { Review } from './review.ts';
 import { mockProvider } from '../integration/mock-provider.ts';
@@ -476,6 +477,10 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
         'native-preview',
         String(cfg.preview.prArtifact && !!v.preview.manifest?.length),
       );
+      await output(
+        'inline-preview',
+        String(cfg.preview.inlineImages && !!v.preview.manifest?.length),
+      );
     });
     return;
   }
@@ -776,6 +781,59 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
     return;
   }
   const published = await load<Publish>(rt + '/published', 'published', inputs('published-digest'));
+  const inlineTarget = () => ({
+    repository: p.repository,
+    visibility: p.repositoryVisibility,
+    pr: published.pr!,
+    branch: p.branch,
+    base: p.base,
+    baseSha: p.baseSha!,
+    headSha: published.sha,
+    beforeSha: p.previewBase ?? p.source,
+    run: p.run,
+    attempt: p.attempt,
+    round: cycle.round,
+  });
+  const previewGuard = (gh: GitHub) => async () => {
+    signal.throwIfAborted();
+    const active = readMarker(await gh.request('/issues/comments/' + p.statusID), p.issue, p.bot);
+    if (
+      active?.run !== p.run ||
+      active.event !== p.event ||
+      active.state !== 'active' ||
+      (await stopObserved(gh, p))
+    )
+      throw Error('Superseded preview');
+    const trusted = await gh.head(await gh.defaultBranch());
+    if (
+      !trusted ||
+      (trusted !== p.trusted &&
+        ((await gh.contents('.pr-worker/config.yml', trusted, 65536))?.toString('utf8') ?? '') !==
+          p.config) ||
+      !allowed(cfg, p.actor, await gh.permission(p.actor), p.request.action)
+    )
+      throw Error('Preview authorization changed');
+  };
+  if (stage === 'inline-media') {
+    let sha: string | null = null;
+    if (cfg.preview.inlineImages && published.pr && validMediaURL(p, inputs('media-url'))) {
+      try {
+        const gh = gitHub(signal);
+        sha = await publishInlineMedia(
+          gh,
+          inlineTarget(),
+          v.preview,
+          rt + '/media',
+          Object.keys(cfg.preview.viewports),
+          previewGuard(gh),
+        );
+      } catch {
+        /* Optional evidence. Existing verified code/ZIP remains authoritative. */
+      }
+    }
+    await output('inline-sha', sha ?? '');
+    return;
+  }
   if (stage === 'review') {
     const gh = gitHub(signal);
     let result: Review = {
@@ -993,30 +1051,7 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
         published.checks.preview,
         rt + '/media',
         Object.keys(cfg.preview.viewports),
-        async () => {
-          signal.throwIfAborted();
-          const active = readMarker(
-            await gh.request('/issues/comments/' + p.statusID),
-            p.issue,
-            p.bot,
-          );
-          if (
-            active?.run !== p.run ||
-            active.event !== p.event ||
-            active.state !== 'active' ||
-            (await stopObserved(gh, p))
-          )
-            throw Error('Superseded preview');
-          const trusted = await gh.head(await gh.defaultBranch());
-          if (
-            !trusted ||
-            (trusted !== p.trusted &&
-              ((await gh.contents('.pr-worker/config.yml', trusted, 65536))?.toString('utf8') ??
-                '') !== p.config) ||
-            !allowed(cfg, p.actor, await gh.permission(p.actor), p.request.action)
-          )
-            throw Error('Native preview authorization changed');
-        },
+        previewGuard(gh),
       );
       if (native.status === 'published')
         final +=
@@ -1035,6 +1070,31 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
           (cfg.language === 'ru'
             ? 'Встроенное превью PR недоступно; используйте архив Actions.'
             : 'Native PR preview unavailable; use the Actions archive.');
+    }
+    let inlineBlock = '';
+    if (cfg.preview.inlineImages && published.pr && nativeURL) {
+      if (isSha(inputs('inline-sha'))) {
+        try {
+          inlineBlock = await inlineMarkdown(
+            gh,
+            inlineTarget(),
+            v.preview,
+            Object.keys(cfg.preview.viewports),
+            inputs('inline-sha'),
+            cfg.language === 'ru',
+            previewGuard(gh),
+          );
+        } catch {
+          /* Optional media: retain the ZIP and native PR Artifact fallback. */
+        }
+      }
+      if (!inlineBlock)
+        final +=
+          '\n\n' +
+          (cfg.language === 'ru'
+            ? 'Встроенные изображения недоступны; используйте архив/визуальный отчёт PR.'
+            : 'Inline images unavailable; use the archive or native PR report.');
+      else if (published.pr === p.issue) final += '\n\n' + inlineBlock;
     }
     if (inputs('storage-digest')) {
       const stored = await load<{ status: string; links: string[] }>(
@@ -1059,7 +1119,7 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
         '](' +
         cfg.preview.link +
         ')';
-    if (cfg.preview.prArtifact && published.pr && nativeURL) {
+    if ((cfg.preview.prArtifact || cfg.preview.inlineImages) && published.pr && nativeURL) {
       const current = readMarker(
         await gh.request('/issues/comments/' + p.statusID),
         p.issue,
@@ -1080,7 +1140,8 @@ export async function runStage(stage: string, signal: AbortSignal, assets: strin
         published.pr,
         (x) => botOwner(x, p.bot) && String(x.body).startsWith('<!-- pr-worker:pr-report -->'),
       );
-      const body = '<!-- pr-worker:pr-report -->\n' + final;
+      const body =
+        '<!-- pr-worker:pr-report -->\n' + final + (inlineBlock ? '\n\n' + inlineBlock : '');
       if (prior) await gh.editComment(prior.id, body);
       else await gh.createComment(published.pr, body);
     }
