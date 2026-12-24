@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { GitHub, status } from '../src/github.ts';
 import { manifest } from '../src/media.ts';
+import { gitBlob } from '../src/files.ts';
 import { temporary } from '../src/process.ts';
 import { save, runStage } from '../src/stages.ts';
 import type { Plan } from '../src/plan.ts';
@@ -89,7 +90,13 @@ test('trusted finish writes native preview only for matching plan, passes SHA an
           user: { type: 'Bot', login: p.bot },
           body: status(1, 15, '7', 'active', 'Busy'),
         };
-      if (path === '') return { full_name: p.repository, visibility: 'private', private: true };
+      if (path === '')
+        return {
+          full_name: p.repository,
+          visibility: 'private',
+          private: true,
+          default_branch: 'main',
+        };
       if (path === '/pulls/2/artifacts/PR-Worker%20visual%20preview' && method === 'PUT') {
         native++;
         assert.equal(payload.commit_oid, head);
@@ -149,4 +156,98 @@ test('trusted finish writes native preview only for matching plan, passes SHA an
     await runStage('finish', new AbortController().signal, resolve('assets'), () => gh);
     assert.equal(native, 2);
     assert.doesNotMatch(report, /Native PR preview unavailable|Visual comparison|foreign\/site/);
+
+    // Exercise the trusted inline-media stage and final Conversation publication end-to-end.
+    p.config = 'preview: {inline_images: true, viewports: {desktop: [800, 600]}}';
+    const mediaSha = 'c'.repeat(40),
+      treeSha = 'd'.repeat(40),
+      dirSha = 'e'.repeat(40),
+      mediaRef = 'pr-worker-preview-assets/pr-2/run-7-1-0';
+    let ref = '',
+      mediaCommit: any,
+      mediaFiles: any[] = [],
+      refWrites = 0;
+    const orig = gh.request.bind(gh);
+    gh.head = async (n) => (n === 'main' ? base : n === mediaRef ? ref || null : head);
+    gh.tree = async (sha) => {
+      assert.equal(sha, mediaSha);
+      return {
+        sha: treeSha,
+        index: new Map(
+          [
+            ...mediaFiles,
+            ...['before', 'after'].map((path) => ({
+              path,
+              type: 'tree',
+              mode: '040000',
+              sha: dirSha,
+            })),
+          ].map((f) => [f.path, f]),
+        ),
+      };
+    };
+    gh.contents = async (path, sha) => {
+      assert.equal(sha, mediaSha);
+      assert.ok(mediaFiles.some((f) => f.path === path));
+      return png;
+    };
+    gh.request = async (path, method, body: any): Promise<any> => {
+      if (path === '/git/blobs' && method === 'POST') {
+        assert.deepEqual(Buffer.from(body.content, 'base64'), png);
+        return { sha: gitBlob(png) };
+      }
+      if (path === '/git/blobs/' + gitBlob(png))
+        return {
+          sha: gitBlob(png),
+          encoding: 'base64',
+          size: png.length,
+          content: png.toString('base64'),
+        };
+      if (path === '/git/trees' && method === 'POST') {
+        mediaFiles = body.tree;
+        assert.equal(mediaFiles.length, 2);
+        return { sha: treeSha };
+      }
+      if (path === '/git/commits' && method === 'POST') {
+        assert.deepEqual(body.parents, []);
+        mediaCommit = { ...body, parents: [], tree: { sha: treeSha } };
+        return { sha: mediaSha };
+      }
+      if (path === '/git/refs' && method === 'POST') {
+        assert.equal(body.ref, 'refs/heads/' + mediaRef);
+        assert.equal(body.sha, mediaSha);
+        refWrites++;
+        ref = mediaSha;
+        return { ref: body.ref, object: { sha: mediaSha } };
+      }
+      if (path === '/git/commits/' + mediaSha) return mediaCommit;
+      return orig(path, method, body);
+    };
+    process.env['INPUT_PLAN-DIGEST'] = await save(rt + '/plan', 'plan', p);
+    process.env['INPUT_MEDIA-URL'] = 'https://github.com/fixture/site/actions/runs/7/artifacts/123';
+    const out = join(d, 'github-output');
+    await writeFile(out, '');
+    process.env.GITHUB_OUTPUT = out;
+    await runStage('inline-media', new AbortController().signal, resolve('assets'), () => gh);
+    assert.equal(refWrites, 1);
+    const output = await readFile(out, 'utf8');
+    assert.match(output, new RegExp('inline-sha=' + mediaSha));
+    process.env['INPUT_INLINE-SHA'] = mediaSha;
+    await runStage('finish', new AbortController().signal, resolve('assets'), () => gh);
+    assert.equal(native, 2);
+    assert.equal(refWrites, 1);
+    assert.match(prReport, /Visual comparison \(before \/ after\)/);
+    assert.equal((prReport.match(/!\[/g) || []).length, 2);
+    assert.ok(prReport.includes('../blob/' + mediaSha + '/before/desktop.png?raw=true'));
+    assert.ok(prReport.includes('../blob/' + mediaSha + '/after/desktop.png?raw=true'));
+    assert.doesNotMatch(report, /!\[/);
+    assert.match(prReport, /artifacts\/123/);
+    // Foreign/invented media commit outputs never create Markdown; ZIP remains usable.
+    process.env['INPUT_INLINE-SHA'] = 'f'.repeat(40);
+    await runStage('finish', new AbortController().signal, resolve('assets'), () => gh);
+    assert.doesNotMatch(prReport, /!\[/);
+    assert.match(prReport, /Inline images unavailable/);
+    assert.match(prReport, /artifacts\/123/);
+    delete process.env.GITHUB_OUTPUT;
+    delete process.env['INPUT_INLINE-SHA'];
   }));

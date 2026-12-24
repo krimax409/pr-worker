@@ -65,6 +65,9 @@ inputs:
   media-url:
     required: false
     description: media-url
+  inline-sha:
+    required: false
+    description: Verified media-only Git commit from trusted inline delivery.
   provider-headers:
     required: false
     description: provider-headers
@@ -117,6 +120,10 @@ outputs:
     description: media
   native-preview:
     description: Enable optional native PR visual report delivery.
+  inline-preview:
+    description: Enable optional same-repository inline PNG delivery.
+  inline-sha:
+    description: Immutable media-only Git commit or empty on optional failure.
   visual:
     description: visual
   review:
