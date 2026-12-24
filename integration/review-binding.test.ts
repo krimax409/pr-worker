@@ -77,6 +77,7 @@ test('immutable review of A cannot authorize repair or green report after PR cha
       };
       return match(prior) ? prior : null;
     };
+    gh.createComment = async (_issue, _body) => ({ id: 43 });
     gh.editComment = async (id, b) => {
       if (id === 50) final = b;
       return { id };

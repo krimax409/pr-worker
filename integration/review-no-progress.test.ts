@@ -91,6 +91,7 @@ test(
         };
         return match(a) ? a : null;
       };
+      gh.createComment = async (_issue, _body) => ({ id: 43 });
       gh.editComment = async (id, b) => {
         if (id === 50) final = b;
         return { id };

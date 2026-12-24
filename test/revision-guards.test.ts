@@ -274,6 +274,7 @@ test('optional visual evidence failure does not invalidate required checks; repo
       request: { action: 'preview' },
       repository: 'a/b',
       run: '1',
+      attempt: '1',
       preparedMs: 7,
       startedAt: Date.now() - 400,
     } as import('../src/plan.ts').Plan;
@@ -301,8 +302,8 @@ test('optional visual evidence failure does not invalidate required checks; repo
       '',
     );
     assert.match(text, /Проверка патча: пройдено/);
-    assert.match(text, /7 ms/);
-    assert.match(text, /Время превью: 5 ms/);
+    assert.match(text, /Общее время:/);
+    assert.match(text, /Проверки \+ превью: <0,1 с \(из них превью: <0,1 с\)/);
     for (const [msg, id] of [
       ['Source branch changed', 'conflict'],
       ['Task deadline expired', 'deadline'],
