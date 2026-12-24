@@ -115,6 +115,8 @@ outputs:
     description: issue
   media:
     description: media
+  native-preview:
+    description: Enable optional native PR visual report delivery.
   visual:
     description: visual
   review:

@@ -1,5 +1,7 @@
 version: 1
 preview:
+  # Opt in to GitHub's native PR Artifacts preview; retained versions may outlive the ZIP.
+  pr_artifact: true
   enabled: true
   root: .
   page: /
