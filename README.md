@@ -41,7 +41,7 @@ jobs:
       issues: write
       pull-requests: write
       checks: read
-    uses: krimax409/pr-worker/.github/workflows/agent.yml@09cdd2dab8bc5eb67cdd717834b2051ce991948d
+    uses: krimax409/pr-worker/.github/workflows/agent.yml@2d29b5f6fbc75075122109571cd78bf9759eb38e
     secrets:
       WORKER_API_KEY: ${{ secrets.WORKER_API_KEY }}
 ```
